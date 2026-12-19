@@ -4,6 +4,10 @@
 - `frontend/` — Next.js (App Router, TypeScript, Tailwind) frontend on Node.js 24 with npm.
 - `compose.yml` / `compose.override.yml` — four-service Docker Compose stack: `db` (PostgreSQL 18), `backend`, `frontend`, `proxy` (Caddy). `Caddyfile` routes `/api/*` to the backend and everything else to the frontend.
 
+## Testing
+
+- Backend: `cd backend && uv run pytest`. Integration tests use a temporary `blog_test` database on the local Postgres container (created, migrated and dropped by `tests/conftest.py`); `uv run pytest -m "not integration"` runs the DB-free tests.
+
 ## Tech stack decisions
 
 - Backend: SQLModel (SQLAlchemy 2 + Pydantic), Alembic, psycopg 3, pydantic-settings, uv, Ruff, ty, pytest. Auth is httpOnly cookie + DB session table (hash opaque tokens, `pwdlib[argon2]` password hashing, `SameSite=Lax` + Origin check for CSRF). Posts store Markdown source; render with markdown-it-py + mdit-py-plugins + nh3.
