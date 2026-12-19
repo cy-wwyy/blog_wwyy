@@ -221,3 +221,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project: local env files
+.env.*
+!.env.example
+
+# Project: frontend (Node)
+node_modules/
+npm-debug.log*
+
+# Project: reference only, not part of this repo
+reference/
+
+# Project: OS
+.DS_Store
