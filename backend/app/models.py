@@ -50,7 +50,11 @@ class User(SQLModel, table=True):
     bio: str | None = Field(default=None, sa_type=Text)
     is_active: bool = Field(default=True)
     created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
-    updated_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+    updated_at: datetime = Field(
+        default_factory=utc_now,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"onupdate": utc_now},
+    )
 
 
 class AuthSession(SQLModel, table=True):
@@ -131,7 +135,11 @@ class Post(SQLModel, table=True):
     visibility: str = Field(default=PostVisibility.PUBLIC.value, max_length=16)
     published_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
-    updated_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+    updated_at: datetime = Field(
+        default_factory=utc_now,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"onupdate": utc_now},
+    )
 
 
 class PostTag(SQLModel, table=True):
@@ -150,4 +158,8 @@ class SiteSetting(SQLModel, table=True):
     updated_by: uuid.UUID | None = Field(
         default=None, foreign_key="users.id", ondelete="SET NULL"
     )
-    updated_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+    updated_at: datetime = Field(
+        default_factory=utc_now,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"onupdate": utc_now},
+    )

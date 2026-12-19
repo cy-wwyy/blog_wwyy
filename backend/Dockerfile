@@ -13,9 +13,14 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev
 
-COPY alembic.ini ./
-COPY app ./app
-COPY scripts ./scripts
+RUN groupadd --system --gid 1001 app \
+    && useradd --system --uid 1001 --gid app --create-home app
+
+COPY --chown=app:app alembic.ini ./
+COPY --chown=app:app app ./app
+COPY --chown=app:app scripts ./scripts
+
+USER app
 
 EXPOSE 8000
 

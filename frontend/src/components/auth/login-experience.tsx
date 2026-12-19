@@ -36,7 +36,10 @@ export function LoginExperience() {
           <span>blog_wwyy</span>
         </div>
 
-        <div className="relative z-20 flex h-[500px] items-end justify-center">
+        <div
+          className="relative z-20 flex h-[500px] items-end justify-center"
+          aria-hidden="true"
+        >
           <CharacterPuppets
             isTyping={isTyping}
             showPassword={showPassword}

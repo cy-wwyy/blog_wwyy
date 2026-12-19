@@ -18,6 +18,8 @@ services:
   backend:
     build:
       context: ./backend
+      # Host network lets builds resolve DNS on hosts with a local DNS proxy;
+      # harmless on cloud Linux servers.
       network: host
     restart: unless-stopped
     environment:
@@ -42,6 +44,7 @@ services:
   frontend:
     build:
       context: ./frontend
+      # See backend build note above.
       network: host
     restart: unless-stopped
     depends_on:
