@@ -1,14 +1,56 @@
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from app import crud
 from app.api.deps import CurrentUser, SessionDep, SessionTokenDep
 from app.core import security
 from app.core.config import settings
-from app.models import LoginRequest, User, UserPublic
+from app.models import LoginRequest, NotificationType, User, UserPublic
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _describe_user_agent(user_agent: str) -> str:
+    if not user_agent:
+        return "未知设备"
+    lowered = user_agent.lower()
+    browser = next(
+        (
+            name
+            for name, marker in (
+                ("Edge", "edg/"),
+                ("Chrome", "chrome/"),
+                ("Firefox", "firefox/"),
+                ("Safari", "safari/"),
+            )
+            if marker in lowered
+        ),
+        "浏览器",
+    )
+    system = next(
+        (
+            name
+            for name, marker in (
+                ("Windows", "windows"),
+                ("macOS", "mac os"),
+                ("Android", "android"),
+                ("iOS", "iphone"),
+                ("iOS", "ipad"),
+                ("Linux", "linux"),
+            )
+            if marker in lowered
+        ),
+        "未知系统",
+    )
+    return f"{system} / {browser}"
 
 
 def _to_user_public(user: User) -> UserPublic:
@@ -22,7 +64,9 @@ def _to_user_public(user: User) -> UserPublic:
 
 
 @router.post("/login")
-def login(payload: LoginRequest, response: Response, session: SessionDep) -> UserPublic:
+def login(
+    payload: LoginRequest, request: Request, response: Response, session: SessionDep
+) -> UserPublic:
     user = crud.authenticate(
         session, username=payload.username, password=payload.password
     )
@@ -37,6 +81,17 @@ def login(payload: LoginRequest, response: Response, session: SessionDep) -> Use
     )
     expires_at = datetime.now(UTC) + timedelta(days=expire_days)
     crud.create_session(session, user_id=user.id, token=token, expires_at=expires_at)
+
+    ip = _client_ip(request)
+    user_agent = request.headers.get("user-agent", "")
+    crud.create_notification(
+        session,
+        type=NotificationType.LOGIN.value,
+        title="新登录",
+        content=f"你的账号刚刚在 {ip} 登录（{_describe_user_agent(user_agent)}）。",
+        details={"ip": ip, "user_agent": user_agent},
+    )
+
     response.set_cookie(
         key=settings.SESSION_COOKIE_NAME,
         value=token,

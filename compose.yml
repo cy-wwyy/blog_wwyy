@@ -47,6 +47,8 @@ services:
       # See backend build note above.
       network: host
     restart: unless-stopped
+    environment:
+      INTERNAL_API_URL: http://backend:8000
     depends_on:
       backend:
         condition: service_healthy

@@ -105,7 +105,7 @@ test("remember-me login sets a 30-day cookie", async ({ page }) => {
   await expect(page.locator("#remember")).toBeChecked();
 
   await Promise.all([
-    page.waitForURL((url) => url.pathname === "/"),
+    page.waitForURL((url) => url.pathname === "/admin"),
     page.locator('button[type="submit"]').click(),
   ]);
 

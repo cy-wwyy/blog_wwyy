@@ -68,7 +68,7 @@ export function LoginForm({
       return data;
     },
     onSuccess: () => {
-      router.replace("/");
+      router.replace("/admin");
       router.refresh();
     },
   });

@@ -25,6 +25,14 @@ class PostVisibility(StrEnum):
     PRIVATE = "private"
 
 
+class NotificationType(StrEnum):
+    LOGIN = "login"
+    COMMENT = "comment"
+    REPLY = "reply"
+    LIKE = "like"
+    SYSTEM = "system"
+
+
 class LoginRequest(SQLModel):
     username: str = Field(min_length=4, max_length=50)
     password: str = Field(min_length=4, max_length=20)
@@ -37,6 +45,32 @@ class UserPublic(SQLModel):
     email: str | None
     display_name: str
     bio: str | None
+
+
+class NotificationPublic(SQLModel):
+    id: uuid.UUID
+    type: str
+    title: str
+    content: str
+    link: str | None
+    details: dict[str, Any]
+    is_read: bool
+    read_at: datetime | None
+    created_at: datetime
+
+
+class NotificationListResponse(SQLModel):
+    items: list[NotificationPublic]
+    total: int
+    unread_count: int
+
+
+class UnreadCountResponse(SQLModel):
+    count: int
+
+
+class ReadAllResponse(SQLModel):
+    updated: int
 
 
 class User(SQLModel, table=True):
@@ -163,3 +197,24 @@ class SiteSetting(SQLModel, table=True):
         sa_type=DateTime(timezone=True),
         sa_column_kwargs={"onupdate": utc_now},
     )
+
+
+class Notification(SQLModel, table=True):
+    __tablename__ = "notifications"
+    __table_args__ = (
+        CheckConstraint(
+            "type IN ('login', 'comment', 'reply', 'like', 'system')",
+            name="ck_notifications_type",
+        ),
+        Index("ix_notifications_unread_created", "is_read", "created_at"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid7, primary_key=True)
+    type: str = Field(max_length=32)
+    title: str = Field(max_length=200)
+    content: str = Field(sa_type=Text)
+    link: str | None = Field(default=None, max_length=500)
+    details: dict[str, Any] = Field(default_factory=dict, sa_type=JSONB)
+    is_read: bool = Field(default=False)
+    read_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))

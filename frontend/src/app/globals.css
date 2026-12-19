@@ -7,9 +7,11 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-geist-sans), "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans SC", "WenQuanYi Micro Hei", sans-serif;
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
+  --font-display: var(--font-instrument-serif), ui-serif, Georgia, serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -134,4 +136,209 @@
     linear-gradient(to right, var(--background) 1px, transparent 1px),
     linear-gradient(to bottom, var(--background) 1px, transparent 1px);
   background-size: 20px 20px;
+}
+
+/* Admin area tokens: fixed Ocean theme (sky blue), isolated from public themes. */
+[data-area="admin"] {
+  --background: #eff4f9;
+  --foreground: #0e1731;
+  --card: rgba(255, 255, 255, 0.88);
+  --card-foreground: #0e1731;
+  --popover: rgba(255, 255, 255, 0.96);
+  --popover-foreground: #0e1731;
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(59, 130, 246, 0.08);
+  --secondary-foreground: #1e3a5f;
+  --muted: rgba(59, 130, 246, 0.06);
+  --muted-foreground: #4a6a9d;
+  --accent: rgba(59, 130, 246, 0.1);
+  --accent-foreground: #0e1731;
+  --destructive: #b91c1c;
+  --border: rgba(59, 130, 246, 0.12);
+  --input: rgba(59, 130, 246, 0.18);
+  --ring: #3b82f6;
+  --radius: 0.75rem;
+  --sidebar: #e8f1ff;
+  --sidebar-foreground: #4a6a9d;
+  --sidebar-primary: #3b82f6;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(59, 130, 246, 0.08);
+  --sidebar-accent-foreground: #1e3a5f;
+  --sidebar-border: rgba(59, 130, 246, 0.12);
+  --sidebar-ring: #3b82f6;
+  scrollbar-color: rgba(59, 130, 246, 0.2) transparent;
+}
+
+[data-area="admin"] ::-webkit-scrollbar-thumb {
+  background: rgba(59, 130, 246, 0.2);
+}
+
+[data-area="admin"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(59, 130, 246, 0.35);
+}
+
+[data-area="admin"] [data-slot="sidebar-inner"] {
+  background: linear-gradient(180deg, #eef4ff 0%, #e0ecfe 50%, #eef4ff 100%);
+  border-right: 1px solid rgba(59, 130, 246, 0.12);
+  box-shadow: 4px 0 20px rgba(59, 130, 246, 0.06);
+}
+
+[data-area="admin"] [data-slot="sheet-content"] {
+  background: linear-gradient(180deg, #eef4ff 0%, #e0ecfe 50%, #eef4ff 100%);
+}
+
+[data-area="admin"] [data-slot="sidebar-menu-button"] {
+  position: relative;
+}
+
+[data-area="admin"] [data-slot="sidebar-menu-button"][data-active],
+[data-area="admin"] [data-slot="sidebar-menu-button"][data-active]:hover {
+  background: linear-gradient(
+    135deg,
+    rgba(59, 130, 246, 0.12),
+    rgba(59, 130, 246, 0.06)
+  );
+  color: #1e3a5f;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(59, 130, 246, 0.06);
+}
+
+[data-area="admin"] [data-slot="sidebar-menu-button"][data-active]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #3b82f6, #2563eb);
+}
+
+[data-area="admin"] [data-slot="sidebar-footer"] {
+  position: relative;
+  border-top: 1px solid rgba(59, 130, 246, 0.1);
+  background: rgba(59, 130, 246, 0.02);
+}
+
+[data-area="admin"] [data-slot="sidebar-footer"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -48px;
+  height: 48px;
+  pointer-events: none;
+  opacity: 0.7;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 60'%3E%3Cpath d='M0 30 Q25 18 50 30 Q75 42 100 30 Q125 18 150 30 Q175 42 200 30' fill='none' stroke='%233b82f6' stroke-width='1.5' opacity='0.1'/%3E%3Cpath d='M0 40 Q25 30 50 40 Q75 50 100 40 Q125 30 150 40 Q175 50 200 40' fill='none' stroke='%2360a5fa' stroke-width='1' opacity='0.08'/%3E%3C/svg%3E")
+    no-repeat center bottom / cover;
+}
+
+[data-area="admin"] .admin-brand-mark {
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+.admin-ocean-surface {
+  background:
+    radial-gradient(ellipse at 80% 15%, rgba(59, 130, 246, 0.06), transparent 50%),
+    radial-gradient(ellipse at 10% 85%, rgba(37, 99, 235, 0.04), transparent 50%),
+    linear-gradient(160deg, #eef4ff 0%, #f5f8fc 25%, #f0f5ff 60%, #e8f0fe 100%);
+  background-size: 400% 400%;
+}
+
+.admin-glass-card {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(59, 130, 246, 0.1);
+  box-shadow:
+    0 1px 3px rgba(59, 130, 246, 0.06),
+    0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.admin-glass-card:hover {
+  box-shadow:
+    0 0 0 1px rgba(59, 130, 246, 0.08),
+    0 4px 12px rgba(59, 130, 246, 0.08),
+    0 8px 24px rgba(0, 0, 0, 0.04);
+}
+
+.admin-banner {
+  background: linear-gradient(135deg, #fa709a 0%, #fee140 100%);
+  color: #ffffff;
+  box-shadow: 0 10px 28px rgba(250, 112, 154, 0.18);
+}
+
+.admin-banner-cta {
+  background: rgba(255, 255, 255, 0.95);
+  color: #1e3a5f;
+}
+
+.admin-banner-cta:hover {
+  background: #ffffff;
+  color: #0e1731;
+}
+
+.admin-quick-icon {
+  background: linear-gradient(
+    135deg,
+    rgba(59, 130, 246, 0.14),
+    rgba(96, 165, 250, 0.1)
+  );
+  color: #3b82f6;
+  box-shadow:
+    0 0 0 1px rgba(59, 130, 246, 0.08),
+    0 8px 16px rgba(15, 23, 42, 0.04);
+}
+
+.admin-topbar {
+  background: rgba(255, 255, 255, 0.85);
+  border-bottom: 1px solid rgba(59, 130, 246, 0.08);
+  backdrop-filter: blur(12px);
+}
+
+[data-area="admin"] [data-slot="dropdown-menu-content"] {
+  border: 1px solid rgba(59, 130, 246, 0.15);
+  box-shadow:
+    0 8px 24px rgba(59, 130, 246, 0.08),
+    0 4px 8px rgba(0, 0, 0, 0.04);
+}
+
+[data-area="admin"] [data-slot="popover-content"] {
+  border: 1px solid rgba(59, 130, 246, 0.15);
+  box-shadow:
+    0 10px 28px rgba(59, 130, 246, 0.12),
+    0 4px 8px rgba(0, 0, 0, 0.04);
+}
+
+@keyframes admin-gradient-shift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes admin-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-ocean-surface {
+    animation: admin-gradient-shift 20s ease infinite;
+  }
+  .admin-page-in {
+    animation: admin-page-in 0.35s ease both;
+  }
 }

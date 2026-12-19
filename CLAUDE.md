@@ -9,10 +9,18 @@
 - Backend: `cd backend && uv run pytest`. Integration tests use a temporary `blog_test` database on the local Postgres container (created, migrated and dropped by `tests/conftest.py`); `uv run pytest -m "not integration"` runs the DB-free tests.
 - Frontend E2E: `cd frontend && npm run test:e2e` (Playwright headless Chromium; requires the Docker stack running and `npx playwright install chromium`). Targets `http://localhost` by default (`PLAYWRIGHT_BASE_URL` to override); login uses `E2E_USERNAME`/`E2E_PASSWORD` (default `arya`/`123456`).
 
+## Development workflow
+
+- During a feature phase, develop with host hot reload instead of rebuilding images: keep `db` running, stop `frontend backend proxy` containers, run `cd backend && uv run fastapi dev` (port 8000) and `cd frontend && npm run dev` (port 3000, `/api` rewrites to `localhost:8000`). Apply migrations to the dev DB as usual.
+- Rebuild Docker images only at phase end or when container/E2E verification is needed, and only for changed services: `docker compose up -d --build --wait backend` / `frontend`. Then run backend pytest and frontend E2E.
+- On this VM the shell is outside the `docker` group: wrap Docker commands in `sg docker -c "..."`. Compose/Buildx plugins live in `~/.docker/cli-plugins`; keep `build.network: host` in `compose.yml` (local DNS proxy breaks container build DNS).
+- Current progress, roadmap and project-specific gotchas: see `STATUS.md`.
+
 ## Tech stack decisions
 
 - Backend: SQLModel (SQLAlchemy 2 + Pydantic), Alembic, psycopg 3, pydantic-settings, uv, Ruff, ty, pytest. Auth is httpOnly cookie + DB session table (hash opaque tokens, `pwdlib[argon2]` password hashing, `SameSite=Lax` + Origin check for CSRF). Posts store Markdown source; render with markdown-it-py + mdit-py-plugins + nh3.
 - Frontend: shadcn/ui on **Base UI** (not Radix), Tailwind 4 + typography, lucide-react, RSC for public pages + TanStack Query for admin, react-hook-form + zod, openapi-typescript + openapi-fetch generated from the backend OpenAPI schema, Prettier. Article editor starts as a plain textarea with preview from the backend render endpoint.
+- Public site themes: built-in theme registry where each theme combines a layout variant (public page components) with its own CSS design tokens (colors, fonts, radius, spacing). Switched from admin via `site_settings` key `appearance` (`{"theme": "<id>"}`); unknown ids fall back to the default theme. The `/admin` UI keeps its own shadcn theme.
 
 ## UI conventions
 
