@@ -7,6 +7,7 @@
 ## Testing
 
 - Backend: `cd backend && uv run pytest`. Integration tests use a temporary `blog_test` database on the local Postgres container (created, migrated and dropped by `tests/conftest.py`); `uv run pytest -m "not integration"` runs the DB-free tests.
+- Frontend E2E: `cd frontend && npm run test:e2e` (Playwright headless Chromium; requires the Docker stack running and `npx playwright install chromium`). Targets `http://localhost` by default (`PLAYWRIGHT_BASE_URL` to override); login uses `E2E_USERNAME`/`E2E_PASSWORD` (default `arya`/`123456`).
 
 ## Tech stack decisions
 

@@ -324,6 +324,7 @@ export function CharacterPuppets({
     <div className="relative" style={{ width: 550, height: 400 }}>
       <div
         ref={purpleRef}
+        data-character="purple"
         className="absolute bottom-0 transition-all duration-700 ease-in-out"
         style={{
           left: 70,
@@ -374,6 +375,7 @@ export function CharacterPuppets({
 
       <div
         ref={blackRef}
+        data-character="black"
         className="absolute bottom-0 transition-all duration-700 ease-in-out"
         style={{
           left: 240,
@@ -426,6 +428,7 @@ export function CharacterPuppets({
 
       <div
         ref={orangeRef}
+        data-character="orange"
         className="absolute bottom-0 transition-all duration-700 ease-in-out"
         style={{
           left: 0,
@@ -468,6 +471,7 @@ export function CharacterPuppets({
 
       <div
         ref={yellowRef}
+        data-character="yellow"
         className="absolute bottom-0 transition-all duration-700 ease-in-out"
         style={{
           left: 310,
