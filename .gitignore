@@ -233,6 +233,9 @@ npm-debug.log*
 # Project: local agent-skill config (not tracked)
 docs/agents/
 
+# Project: local editor settings
+.vscode/
+
 # Project: reference only, not part of this repo
 reference/
 

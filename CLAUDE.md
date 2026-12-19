@@ -4,6 +4,17 @@
 - `frontend/` — Next.js (App Router, TypeScript, Tailwind) frontend on Node.js 24 with npm.
 - `compose.yml` / `compose.override.yml` — four-service Docker Compose stack: `db` (PostgreSQL 18), `backend`, `frontend`, `proxy` (Caddy). `Caddyfile` routes `/api/*` to the backend and everything else to the frontend.
 
+## Tech stack decisions
+
+- Backend: SQLModel (SQLAlchemy 2 + Pydantic), Alembic, psycopg 3, pydantic-settings, uv, Ruff, ty, pytest. Auth is httpOnly cookie + DB session table (hash opaque tokens, `pwdlib[argon2]` password hashing, `SameSite=Lax` + Origin check for CSRF). Posts store Markdown source; render with markdown-it-py + mdit-py-plugins + nh3.
+- Frontend: shadcn/ui on **Base UI** (not Radix), Tailwind 4 + typography, lucide-react, RSC for public pages + TanStack Query for admin, react-hook-form + zod, openapi-typescript + openapi-fetch generated from the backend OpenAPI schema, Prettier. Article editor starts as a plain textarea with preview from the backend render endpoint.
+
+## UI conventions
+
+- Use the `shadcn` skill for UI work and run its CLI as `npx shadcn@latest`. The component base is **Base UI**: use `render` props instead of `asChild`, and Base UI toast (`toast.add()`).
+- Before writing any UI element (button, input, form field, dialog, badge, etc.), check `frontend/src/components/ui` for an existing shadcn component and compose with it; if missing, add it with `npx shadcn@latest add <component>`. Never hand-roll a lookalike — style must stay consistent across the app.
+- Follow the shadcn skill rules: semantic color tokens, `gap-*` (not `space-y-*`), `size-*`, `FieldGroup`/`Field` for forms, `data-invalid`/`aria-invalid`, `data-icon` on button icons, every Dialog/Sheet/Drawer needs a Title.
+
 ## Agent skills
 
 ### Issue tracker
