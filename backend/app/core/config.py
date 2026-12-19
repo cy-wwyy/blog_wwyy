@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "blog"
     API_V1_STR: str = "/api/v1"
     DATABASE_URL: PostgresDsn
+    SESSION_COOKIE_NAME: str = "blog_session"
+    SESSION_EXPIRE_DAYS: int = 7
+    REMEMBER_ME_DAYS: int = 30
+    COOKIE_SECURE: bool = False
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

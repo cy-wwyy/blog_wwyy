@@ -18,7 +18,8 @@ from app.core.db import engine
 from app.core.security import hash_password
 from app.models import User
 
-MIN_PASSWORD_LENGTH = 6
+MIN_USERNAME_LENGTH = 4
+MIN_PASSWORD_LENGTH = 4
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -55,6 +56,10 @@ def validate(args: argparse.Namespace, password: str) -> None:
     display_name = (args.display_name or "").strip() or username
     if not username:
         raise SystemExit("Error: --username must not be empty.")
+    if len(username) < MIN_USERNAME_LENGTH:
+        raise SystemExit(
+            f"Error: --username must be at least {MIN_USERNAME_LENGTH} characters."
+        )
     if len(username) > 50:
         raise SystemExit("Error: --username must be at most 50 characters.")
     if len(display_name) > 100:

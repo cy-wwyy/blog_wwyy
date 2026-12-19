@@ -25,6 +25,20 @@ class PostVisibility(StrEnum):
     PRIVATE = "private"
 
 
+class LoginRequest(SQLModel):
+    username: str = Field(min_length=4, max_length=50)
+    password: str = Field(min_length=4, max_length=20)
+    remember: bool = False
+
+
+class UserPublic(SQLModel):
+    id: uuid.UUID
+    username: str
+    email: str | None
+    display_name: str
+    bio: str | None
+
+
 class User(SQLModel, table=True):
     __tablename__ = "users"
 
