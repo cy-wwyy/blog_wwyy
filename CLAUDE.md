@@ -1,7 +1,8 @@
 ## Project layout
 
-- `backend/` — FastAPI backend, Python 3.14. Always manage Python dependencies and run Python tooling through `uv` (`uv add`, `uv sync`, `uv run`).
-- `frontend/` — Node.js 24 frontend (npm), framework not chosen yet.
+- `backend/` — FastAPI backend, Python 3.14, horizontal layering (`app/api`, `app/core`, `app/models.py`, `app/crud.py`, Alembic under `app/alembic/`). Always manage Python dependencies and run Python tooling through `uv` (`uv add`, `uv sync`, `uv run`).
+- `frontend/` — Next.js (App Router, TypeScript, Tailwind) frontend on Node.js 24 with npm.
+- `compose.yml` / `compose.override.yml` — four-service Docker Compose stack: `db` (PostgreSQL 18), `backend`, `frontend`, `proxy` (Caddy). `Caddyfile` routes `/api/*` to the backend and everything else to the frontend.
 
 ## Agent skills
 
