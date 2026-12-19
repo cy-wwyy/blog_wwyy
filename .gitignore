@@ -230,6 +230,9 @@ __marimo__/
 node_modules/
 npm-debug.log*
 
+# Project: local agent-skill config (not tracked)
+docs/agents/
+
 # Project: reference only, not part of this repo
 reference/
 
