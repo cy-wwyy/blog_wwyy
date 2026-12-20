@@ -1,31 +1,38 @@
 # 项目状态与交接说明
 
-> 更新时间：2026-12-20（编辑器迁移已提交交接版）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+> 更新时间：2026-12-20（后台布局重构、HarmonyHues 主题改造与配色评审修复已提交交接版）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
 
-## 交接快照（下一窗口：编辑器暂告段落，继续其余打磨）
+## 交接快照（下一窗口：继续后台/前台打磨，注意用户要求开发期不主动验证）
 
-- **当前分支与提交**：工作分支 `polish/lexical-editor`，最新提交 `220baf2 Migrate admin editor from Lexical to MDXEditor`（本地比 `origin/polish/lexical-editor` **领先 1 个提交，尚未 push**）；`master` 仍停在 `059a017`。本轮编辑器迁移已全部提交；工作区仅剩本次交接对 `STATUS.md` 的修改（未提交）。
-- **编辑器方向已落地**：已按用户要求**迁移到 MDXEditor 4.6.5 并卸载项目直接依赖的 Lexical 0.54 与 prismjs**，参照 MDXEditor demo 工具栏实现；用户已表示「编辑器先告一段落」。详见下方「MDXEditor 编辑器迁移」。
-- **当前服务状态**：只有 `db` 容器运行中（`blog_wwyy-db-1` healthy）；`frontend/backend/proxy` 容器已停止；宿主机 dev 服务当时运行中（`uv run fastapi dev` 端口 8000、`npm run dev` 端口 3000，访问 `http://localhost:3000`，后台 `arya`/`123456`，当前前台主题 `flavor`）。生产镜像未包含本轮迁移，**按约定开发期不重建镜像、不做生产验证**，阶段结束再一次性重建。
+- **当前分支与提交**：工作分支 `polish/lexical-editor`；前两次提交 `42fe8f2 Polish admin layout and redesign Harmony theme navigation`、`49d9c5b Apply Harmony theme UI review suggestions` 已 push（与 `origin` 同步到 `49d9c5b`），本轮收尾提交（暖中性配色 + 交接文件更新，见 `git log -1`）**仅在本地，比 origin 领先 1 个提交，尚未 push**；`master` 停在 `059a017`。评审分支 `review/harmony-ui-fixes` 已快进合并进当前分支（本地分支仍保留，可删）。
+- **本轮主要改动（均已提交）**：
+  1. 后台布局：`AdminPageHeader` 全部移除，内容区全宽、边距收紧；每个页面的操作按钮通过 `AdminPageActions`（`page-actions.tsx`，Context + Portal）显示到顶栏右侧；顶栏右侧顺序为「页面操作组 → 通知铃铛」，侧边栏底部只保留「查看前台」+ 用户账号菜单；侧边栏移除「通知」「分类」「标签」入口，分类/标签入口移到文章页顶栏「新建文章」左侧；面包屑当前页为 `<h1>`，分类/标签页面包屑显示 `后台 / 文章 / 分类`。
+  2. 编辑器页：正文全宽单栏；原右侧栏内容收进顶栏「设置」按钮打开的右侧 `Sheet`（文章设置：Slug、发布设置字段、封面图、标签、摘要）；顶栏操作区为「保存状态 → 返回列表 → 设置 → 保存草稿 → 发布文章/保存并更新」；标题卡片只剩标题输入；删除编辑器占位文案；新增 `normalizeAdmonitionFences` 兼容后端接受的 `::: tip` / `:::tip 标题` 写法。
+  3. HarmonyHues 主题：顶部导航改为左侧固定导航栏（232px：品牌 + 首页/足迹/相册/归档/闪念/书影/友链/关于/分类，分类在最后，无「文章」「标签」）；保留原悬浮点阵顶栏但只放搜索框（中）、明暗切换 + 登录按钮（右）；移动端为抽屉 + 顶栏菜单按钮；页脚只留版权；右侧栏标签云移到最新评论之前；「分类」不跳页，点击展开分类树（叶子显示文章数，父分类整行点击展开子分类，缩进已收紧）；新增 `/footprints`、`/albums` 占位页（两套主题主题组件已加，Flavor 仅占位）。
+  4. 后端：`GET /api/v1/public/categories/{slug}` 额外包含直接挂在祖先（父）分类下的文章（不含兄弟分类），更新 `tests/api/test_content.py`。
+  5. HarmonyHues 评审修复：浅色 `--text-4` → `#67615a`，深色 `--text-4` → `#938c84`，新增 `--primary-contrast`（深色下主色按钮用深色字）；阴影透明度减半 + 卡片 1px `--border` 实线边框；基础字号 `15px / 1.75`；断点统一到 640 / 768 / 1024；主区与右侧栏间距 `clamp(20px, 2.5vw, 32px)`。
+  6. 配色第二轮（本轮最新提交）：背景/卡片去蓝改暖中性灰（浅 `#f3f1ed`、深 `#121110`），主色降饱和（浅 `#4468cb`、深 `#6f93e0`），新增 `--accent-warm` 赤陶暖色用于热门前 3 序号、标签云 `is-top`、头图「精选/置顶」徽章、置顶角标；外观主题页预览渐变同步。
+- **当前服务状态**：只有 `db` 容器运行中（`blog_wwyy-db-1` healthy）；`frontend/backend/proxy` 容器已停止；宿主机 dev 服务运行中（`uv run fastapi dev` 8000、`npm run dev` 3000，访问 `http://localhost:3000`，后台 `arya`/`123456`）。开发库 `site_settings.appearance` 当前为 `harmony`（用户已切到 HarmonyHues 验收）。生产镜像未包含本轮改动，**开发期不重建镜像、不做生产验证**，阶段结束再一次性重建。
 - **上传文件注意**：Docker 栈媒体文件在 `blog_wwyy_uploads` 卷（容器 `/data/uploads`），宿主机 dev 读取 `backend/uploads`，两者独立；本地 dev 期间上传的新图片只写入 `backend/uploads`，阶段结束启动 Compose 栈前必须同步回卷（见「开发流程」）。
 - **重要：开发库不要随意重跑 `seed_demo --reset`**。站点标题、作者名、描述等已在后台改为「微云」相关文案，头像/简介为空（前端用首字「微」回退）；重置会覆盖这些设置并重新生成演示内容。
-- **验证偏好（用户明确要求）**：减少验证开销——简单 UI 改动不要跑浏览器检查，由用户正常自查；只有用户明确说「我要离开/不在」时才自行做浏览器验证。本轮最后的工具栏 sticky 与去掉外层卡片等纯 UI 调整即按此未跑浏览器验证。
-- **本轮验证**：后端 48 个 pytest 通过（新增 markdown 扩展语法测试）；前端 `npx tsc --noEmit`、`npm run lint`、`npm run build` 通过（均在最后几处纯样式/布局微调之前）；Playwright 11 个 E2E 在 `http://localhost:3000` 通过；另用临时 Playwright 脚本验证了工具栏格式化、提示块、表格、媒体库插图、链接弹窗、保存/自动保存、本地草稿恢复、富文本/差异/源码模式、脚注解析失败提示与源码恢复，均无控制台错误（临时脚本未入库）。
-- **暂停事项（外站参考）**：用户本想让我登录其另一套 Halo 站点 `https://weiyun.xin/console`（`/console/posts` 等）查看后台布局，但本机到该站网络被断（诊断见「本机环境注意」），用户随后说「不访问了」。若用户未重新提起则无需再试；线上凭据只在对话中给过，**切勿写入仓库/日志**。
+- **验证偏好（2026-12-20 用户再次明确收紧）**：**开发期间不要主动做任何验证**——不跑 Playwright/浏览器截图、不跑 pytest/E2E、不跑构建（`next build`/Docker build）；只改代码并说明改动，由用户自查，出现问题后用户会要求定位再排查。仅在用户明确要求验证/诊断时才运行测试或浏览器检查。
+- **本轮验证记录**：后台布局/分类页面改动期间曾跑过：后端 `uv run pytest` 48 个通过、`ruff check` 通过；前端 `tsc --noEmit`、`npm run lint` 通过；临时 Playwright 检查过 Harmony 侧栏/顶栏/移动抽屉/分类展开/子分类页包含父分类文章。**此后按用户要求未再跑任何验证**：评审配色改动（对比度/暖灰配色/暖色装饰）、后续 `admin.spec.ts` 更新后的 E2E 均未重跑；E2E 共 11 个是 MDXEditor 迁移时的结果。
+- **暂停事项（外站参考）**：用户另一套 Halo 站点 `https://weiyun.xin/console` 本机不可达（见「本机环境注意」），用户已说「不访问了」；线上凭据只在对话中给过，**切勿写入仓库/日志**。参考站 `https://www.ihewro.com/` 本机可访问（2026-12-20 验证），Harmony 左侧导航参考其布局；文章封面主流风格为暖米白底手绘极简插画（配色已总结给用户用于 AI 生图）。
 - **如需继续本地开发**：按下方「开发流程」启动宿主机 dev 服务即可；先检查端口 3000/8000 是否已有进程。
 - **打磨清单（按优先级）**：
-  1. **编辑器（暂告一段落，后续可选）**：按需补编辑器自动化测试（工具栏/保存/自动保存/模式切换）；脚注富文本暂不支持（解析失败有中文提示，需在源码模式编辑），可考虑写 MDXEditor 自定义原始块插件保留脚注；Frontmatter 按钮按用户决定**保留**（博客文章元数据走后台表单/数据库，后端会剥离 frontmatter，因此编辑它不影响文章信息）；`searchPlugin`/`jsxPlugin` 未安装（用户已了解插件清单对比）；检查移动端工具栏与表格观感。
-  2. **残留的「述尔」占位身份**：`frontend/src/themes/harmony/HarmonyQuoteWidget.tsx` 每日一句作者写死为「述尔」；`backend/scripts/seed_demo.py` 的 SEO keywords、关于页正文、友链「述尔」（以及库里关于页/友链等演示内容）仍含「述尔」，应改为「微云」或改成从站点作者名读取。
-  3. **主题视觉细节**：对照参考站（are.ink / biibii.cn）逐页微调间距、字号、移动端与明暗色细节；检查无头像时的首字回退在 Flavor 顶栏/侧栏、Harmony 作者卡中的观感；检查新增提示块在本站两套主题中的观感。
-  4. **小螃蟹**：举牌动作出现频率可适当提高（目前随机 3–6 个动作里加权出现）；移动端尺寸/触控反馈；与灯箱/搜索浮层/评论区弹层的层级；无落脚线页面的兜底位置。
-  5. **内容与占位替换**：演示文章/配图/友链头像均来自参考站占位，上线前替换；`/about` 与文章正文里的旧人设文案统一。
-  6. **上线准备**：`COOKIE_SECURE=true`、HTTPS、`SITE_BASE_URL`、备份、替换演示图片；阶段结束重建镜像并同步 `backend/uploads` 到卷。
+  1. **编辑器（暂告一段落，后续可选）**：按需补编辑器自动化测试（工具栏/保存/自动保存/模式切换）；脚注富文本暂不支持（解析失败有中文提示，需在源码模式编辑），可考虑写 MDXEditor 自定义原始块插件保留脚注；Frontmatter 按钮保留；`searchPlugin`/`jsxPlugin` 未安装；检查移动端工具栏与表格观感。
+  2. **足迹 / 相册板块**：目前只有路由 `/footprints`、`/albums`、侧边栏入口与两套主题占位组件，后续需要设计数据结构（迁移）、公开接口、后台管理页与正式页面。
+  3. **主题视觉细节**：Harmony 新配色（暖灰底 + 降饱和蓝 + 赤陶装饰）尚未经用户细看；继续对照参考站微调；检查无头像首字回退、提示块在两套主题中的观感；Flavor 主题未做本轮改动。
+  4. **残留的「述尔」占位身份**：`frontend/src/themes/harmony/HarmonyQuoteWidget.tsx` 每日一句作者写死为「述尔」；`backend/scripts/seed_demo.py` 的 SEO keywords、关于页正文、友链「述尔」等仍含「述尔」，应改为「微云」或从站点作者名读取。
+  5. **小螃蟹**：举牌动作频率、移动端尺寸/触控反馈、层级、无落脚线页面兜底位置。
+  6. **内容与占位替换**：演示文章/配图/友链头像来自参考站占位，上线前替换；后续文章配图可用统一风格 AI 生图（关键词：暖米白纸底、低饱和陶土橙/灰绿/赭黄/炭黑、细抖动铅笔线、2–4 个隐喻物件、大量留白、16:9、无文字无人物）；`/about` 与文章正文旧人设文案统一。
+  7. **上线准备**：`COOKIE_SECURE=true`、HTTPS、`SITE_BASE_URL`、备份、替换演示图片；阶段结束重建镜像并同步 `backend/uploads` 到卷。
 
 ## 项目概况
 
 - 单作者个人博客 `blog_wwyy`，中文界面。
 - 技术栈：FastAPI（Python 3.14，uv）+ Next.js 16 App Router（Node 24，npm，TypeScript，Tailwind 4，shadcn/ui on **Base UI**）+ PostgreSQL 18 + Caddy（proxy），四个容器由 Docker Compose 管理（镜像仅作交付/部署产物，不用于开发期热更新）。
-- 代码仓库：`git@github.com:cy-wwyy/blog_wwyy.git`；当前工作分支 `polish/lexical-editor`（已推送），`master` 尚未合并。
+- 代码仓库：`git@github.com:cy-wwyy/blog_wwyy.git`；当前工作分支 `polish/lexical-editor`（最新提交待 push），`master` 尚未合并。
 - 认证：httpOnly Cookie `blog_session` + 数据库 sessions 表（SHA-256 token hash，argon2 密码哈希，`SameSite=Lax` + Origin 同源校验）；登录支持「30 天内免登录」。
 - 开发库管理员（本地 dev）：`arya` / `123456`，邮箱 `xxb9611@outlook.com`；由 `backend/scripts/create_admin.py` 创建。真实数据库密码等在未跟踪的 `.env` 中，不要在文档/提交里写任何凭据。
 - 前台与后台主题完全独立：后台固定 Ocean 主题（`[data-area="admin"]`），前台使用主题注册表（当前两套内置主题，见下）。
@@ -69,9 +76,9 @@
 
 ### 前台（两套主题，共用同一套公开接口与数据）
 - 主题注册表：`frontend/src/themes/registry.ts`（未知/缺省回退 `flavor`）；`site_settings.appearance = {"theme": "flavor" | "harmony"}`，在后台「外观主题」页切换；`frontend/src/themes/catalog.ts` 提供后台展示用的纯元数据。
-- 公共路由在 `frontend/src/app/(public)/`：`/`、`/post`、`/post/[slug]`、`/archives`、`/categories`、`/category/[slug]`、`/tags`、`/tag/[slug]`、`/about`（pages slug=about）、`/page/[slug]`、`/memos`、`/shelf`、`/links`、`/search`；根路由 `src/app/feed.xml/route.ts`、`sitemap.xml/route.ts` 代理后端 XML。
+- 公共路由在 `frontend/src/app/(public)/`：`/`、`/post`、`/post/[slug]`、`/archives`、`/categories`、`/category/[slug]`、`/tags`、`/tag/[slug]`、`/about`（pages slug=about）、`/page/[slug]`、`/memos`、`/shelf`、`/links`、`/search`、`/footprints`（足迹占位）、`/albums`（相册占位）；根路由 `src/app/feed.xml/route.ts`、`sitemap.xml/route.ts` 代理后端 XML。`ThemeDefinition` 新增 `Footprints` / `Albums`，`ThemeShellProps` 新增 `categories`（公共布局把公开分类数组传给 Shell）。
 - **Flavor（复刻 are.ink）**：黑纸白字 + 朱砂红 `#ff3546`；深色默认可切浅色（`localStorage` 键 `blog-theme-mode`，`<html data-mode>`）；固定 56px 半透明顶栏、头像站名、6 项导航（博客/关于带通栏下拉二级菜单）、搜索浮层（⌘/Ctrl+K、↑↓/Enter/Esc）、移动端整屏抽屉菜单；首页通栏 Hero（`site.hero_image_url` 或推荐文章封面）、热门文章桌面四宫格 / 手机聚光灯轮播（自动轮播 + 红色进度线）、最新文章列表 + 侧栏（头像、签名、前 12 标签）；文章页沉浸题图、正文排版、代码块复制、图片灯箱、THE END、标签、点赞、推荐阅读、上下篇、评论；归档/分类/标签/闪念/书影/友链/关于/搜索页面均已实现同语言样式。
-- **HarmonyHues（复刻 biibii.cn）**：浅灰底 `#f2f3f4` + 蓝 `#165dff` + 圆角卡片与柔和阴影；浅色默认可切深色；悬浮点阵圆角导航（下拉/移动端菜单/搜索/主题切换）；轮播头图 + 三栏卡片流（移动端两列）；右侧栏小组件（日期问候 + 每日一句「换一句」、热门文章排行 + 进度条、最新评论、标签云）；文章页卡片题图（面包屑/标题/元信息）+ 正文卡片 + 侧栏作者资料卡（文章/分类/评论/标签统计）+ 热门文章 + 标签云；其余页面按卡片语言实现。
+- **HarmonyHues（复刻 biibii.cn，2026-12-20 重构为 ihewro 式左侧导航）**：暖中性灰底（浅 `#f3f1ed` / 深 `#121110`）+ 降饱和蓝主色（浅 `#4468cb` / 深 `#6f93e0`）+ 赤陶暖色装饰（`--accent-warm` 浅 `#9c4725` / 深 `#d28a63`）+ 圆角卡片与减弱后的柔和阴影/1px 实线边框；浅色默认可切深色；基础字号 15px/1.75，断点 640/768/1024。布局：左侧固定 232px 导航（品牌 + 首页/足迹/相册/归档/闪念/书影/友链/关于/分类；分类展开分类树、父分类整行切换不跳页、叶子显示计数、子分类缩进收紧）；顶部保留原悬浮点阵圆角顶栏，只放搜索框（中）、主题切换 + 登录（右），移动端顶栏带菜单按钮 + 抽屉；页脚只有版权；轮播头图 + 三栏卡片流（≤768 两列 / ≤640 两列窄间距）；右侧栏小组件顺序为 日期一言/作者卡 → 热门文章排行 → 标签云 → 最新评论（≤1024 隐藏）；文章页卡片题图 + 正文卡片 + 侧栏作者卡；足迹/相册为占位页。
 - 共享交互组件：`SearchOverlay`、`PublicComments`（先审后提示、一级回复、评论点赞、昵称/邮箱/网站本地记忆）、`PostLikeButton`、`PasswordGate`、`ArticleEnhancer`（代码复制、图片灯箱）。
 - **Clawd 像素小螃蟹**（`src/components/public/clawd-crab.tsx`，挂在 `(public)/layout.tsx`）：所有前台主题共用，后台不显示。Canvas 程序化像素精灵，自动扫描页面横向分割线/卡片与图片底边作为落脚面，排除顶部固定导航遮挡；随机从边缘升起，执行行走/奔跑/张望/挥手/跳跃/举牌/跳舞/思考/敲电脑/看书/晕眩等动作后沉下；视线跟随指针、靠近时挥手或逃开、点击会跳起撒彩纸、连续戳 3 次会晕；举牌文字常量 `sign="微云"`（传参自 layout）；尊重 `prefers-reduced-motion`；路由切换时销毁重建。Flavor 的存档/关于页标题线与 Harmony 的 `.hm-page-header` 补了底边线作为落脚面。
 - 日期统一按 `Asia/Shanghai` 格式化，避免 SSR/客户端水合不一致。
@@ -80,9 +87,10 @@
 - 侧边栏新增：页面、评论、闪念、书影、友链。
 - `/admin` 概览：真实统计卡片（文章/待审评论/媒体/总阅读/分类标签/页面闪念）、最近文章、内容入口、快捷入口、最近通知。
 - `/admin/posts`：搜索（防抖）、状态/可见性/分类筛选、分页、行内发布/撤回/查看前台/编辑/删除（确认弹窗）。
-- `/admin/posts/new`、`/admin/posts/[id]`：标题、slug、**MDXEditor 编辑器**（按 demo 工具栏：格式化/列表/段落样式/链接/媒体库图片/原生表格/分隔线/代码块/提示块/Frontmatter、富文本/差异/源码三模式、自动保存草稿、未保存提示等，详见下节；正文区直接全宽显示 MDXEditor，已去掉旧的编辑/分栏/预览切换，也已去掉外层「正文」卡片；工具栏在长文滚动时 sticky 固定在后台顶栏下方）、发布设置（状态/可见性/置顶/分类/密码设置与清除）、封面临时选择/移除、标签多选与快速新建、摘要。
+- `/admin/posts/new`、`/admin/posts/[id]`：标题卡片只剩标题输入；**MDXEditor 编辑器**全宽单栏（按 demo 工具栏：格式化/列表/段落样式/链接/媒体库图片/原生表格/分隔线/代码块/提示块/Frontmatter、富文本/差异/源码三模式、自动保存草稿、未保存提示等，详见下节；工具栏 sticky）；原右侧栏内容收进顶栏「设置」按钮打开的右侧 `Sheet`（文章设置：Slug、状态/可见性/置顶/分类/访问密码、封面图、标签、摘要）；顶栏操作区依次为 保存状态（自动保存/未保存/已保存提示）→ 返回列表 → 设置 → 保存草稿 → 发布文章/保存并更新（窄屏次要按钮只显示图标，发布按钮窄屏显示「发布/更新」）。
 - `/admin/categories`（树形缩进、父分类/排序/上下级循环校验、删除保护）、`/admin/tags`（搜索、增删改）、`/admin/media`（多图上传、预览、复制地址、删除）、`/admin/comments`（状态筛选/计数、通过/拒绝/回复/删除）、`/admin/pages`（Markdown 编辑、发布开关）、`/admin/memos`、`/admin/shelf`（类型/状态/评分/日期/封面/短评）、`/admin/links`（头像媒体库选择、排序、启用开关）、`/admin/settings`（站点信息、SEO、头像/首页头图选择、首页推荐文章来源、社交链接）、`/admin/appearance`（两套主题卡片切换 + 预览）、`/admin/profile`（资料与修改密码）。
-- 通用组件：`ConfirmDialog`、`MediaPickerDialog`（上传/选择/分页）、`AdminPager`；Base UI toast 已挂载到 `Providers`。
+- 通用组件：`ConfirmDialog`、`MediaPickerDialog`（上传/选择/分页）、`AdminPager`、`AdminPageActions`/`AdminPageActionsSlot`/`AdminPageActionsProvider`（`page-actions.tsx`，把页面级操作 Portal 到顶栏）；Base UI toast 已挂载到 `Providers`。
+- 后台壳层（`admin-shell.tsx` 等）：内容区全宽（去掉 `max-w-5xl` 居中），`px-4/6/8`、`gap-5`；顶栏 `AdminTopbar` 只渲染「收起按钮 + 面包屑（当前页为 `<h1>`）+ 页面操作插槽 + 通知铃铛」；侧边栏分组保留「内容（概览、文章、媒体、页面、评论、闪念、书影、友链）/设置」，底部为「查看前台」+ 账号菜单（头像/用户名，下拉个人资料/退出登录）；`AdminPageHeader` 与未引用的 `placeholder-page.tsx` 已删除；文章页顶栏操作区含「分类」「标签」outline 按钮 + 「新建文章」；分类/标签路由下侧栏「文章」高亮。
 
 ### MDXEditor 编辑器迁移（2026-12-20，分支 `polish/lexical-editor`，已提交 `220baf2`）
 
@@ -96,6 +104,7 @@
 - 图片按钮改为自定义组件：打开项目 `MediaPickerDialog` 选择媒体库图片或上传，经 `insertImage$` 插入（`{src, altText}`，不传尺寸避免输出 HTML `<img>`）；`imagePlugin` 的 `imageUploadHandler` 走 `POST /api/v1/media`，支持粘贴/拖拽上传；`disableImageResize: true`。
 - 代码语言列表沿用原 17 项（纯文本为空 key，保持无语言 fence 往返不变）；`codeMirrorPlugin` 通过 `codeMirrorExtensions` 注入 `Prec.highest` 的自定义深色 CodeMirror 主题与 HighlightStyle（配色对齐预览 Pygments token 颜色）。
 - 中文翻译通过 `translation` 传入（覆盖工具栏、段落样式、链接/图片弹窗、表格菜单、提示块、Frontmatter、代码语言等 key）；`toMarkdownOptions = { listItemIndent: "one", bullet: "-", rule: "-" }` 保留列表 `-` 与分隔线 `---` 风格；正文区单栏全宽显示编辑器。
+- 后续调整（2026-12-20 收尾提交）：移除了占位文案/`placeholder` 属性；新增 `normalizeAdmonitionFences`（加载时把后端接受的 `::: tip`、`:::tip 标题` 归一成 `:::tip`，跳过代码块内部），修复前后台提示块识别不一致；编辑器页布局与设置抽屉见「管理后台」节。
 - 解析失败处理：`onError` 设置中文 `Alert`（隐藏 MDXEditor 自带英文错误条），说明可切换源码模式修复；`onChange` 收到 `initialMarkdownNormalize=true` 时只同步预览、不标记 dirty（避免打开旧文章即脏/自动保存）。
 - 样式（`globals.css`）：把 Ocean 管理后台配色映射到 MDXEditor 的 CSS 变量（`.admin-mdx-editor`，同时作用于挂到 body 的 `.mdxeditor-popup-container`），工具栏换行紧凑布局，正文排版对齐 `.admin-markdown-preview`，表格/图片/代码块/提示块/源码与差异视图样式；旧 `.admin-lexical` 样式已移除。
 - 提交后的 UI 微调（均在 `220baf2` 内）：① 工具栏改为 sticky 固定——`.admin-mdx .mdxeditor` 用 `overflow: clip`（不能用 `hidden`，否则会成为滚动容器导致 sticky 失效），`.admin-mdx .mdxeditor-toolbar` 设 `position: sticky; top: 3.5rem; z-index: 5`（贴在 56px 高、`z-10` 的后台顶栏下方）并加不透明背景 + `backdrop-filter: blur(12px)` 防止正文透出；② 删除 `post-editor-screen.tsx` 中包住编辑器的外层 `admin-glass-card`「正文」卡片/标题，正文区直接是 `<div className="min-w-0"><MarkdownEditor .../></div>`；③ 保留 Frontmatter 工具栏按钮（用户确认「留着吧，不影响」）。
@@ -108,6 +117,7 @@
 
 **已知边界**
 - MDXEditor 富文本模式不支持 GFM 脚注（`[^1]` 会触发 `linkReference` 解析错误）；原 Markdown 不会丢失，可通过「源码」模式编辑修复，或用自定义 visitor/原始块插件扩展（尚未实现）。
+- 提示块只完整支持 `:::note|tip|info|danger|caution` 裸语法；Docusaurus 标题写法 `:::tip[标题]`、未知指令（如 `:::warning`）、Obsidian/GitHub callout `> [!NOTE]` 与后端渲染不一致（详见对话总结）；后端仍接受 `::: tip` / `:::tip 标题`，编辑器加载时归一化。
 - Markdown 往返会被 MDXEditor/mdast 规范化：表格列宽补空格、自动链接转显式链接、HTML 属性重排等；`-` 列表与 `---` 分隔线已通过 `toMarkdownOptions` 保留。开发库 16 篇旧文章在默认配置下 14 篇字节一致，2 篇仅等价格式变化。
 - 工具栏/弹窗为 MDXEditor 自带 Radix UI + CSS modules（已按 Ocean 配色与中文翻译适配），与项目 Base UI/shadcn 约定存在偏离（用户已确认按 demo 迁移）。
 - 包体增大：完整插件集估算约 972KB gzip（iife，含 React/CodeMirror 语言数据），旧 Lexical 编辑器约 314KB gzip；`@mdxeditor/editor/style.css` 引入约 10.6KB gzip 及 `:root` Radix 色板变量。
@@ -119,8 +129,8 @@
 - 验收截图：`.scratch/acceptance/`（68 张 PNG，桌面 1440 / 移动 390，Flavor 深/浅、HarmonyHues 浅/深，全部前台页面 + 全部后台页面 + 编辑器；由生产 Compose 栈 `http://localhost` 截取）。小螃蟹截图在 `.scratch/acceptance/crab/`（两套主题首页小螃蟹 + 举牌「微云」特写）。
 
 ### 测试与工具
-- 后端：`cd backend && uv run pytest`，共 **48 个测试通过**（2026-12-20 迁移 MDXEditor 后跑过；覆盖分类/标签/文章生命周期与可见性/密码/点赞/评论审核回复点赞/页面/闪念/书影/友链/设置/搜索归档/媒体上传/资料改密/概览/feed/sitemap/markdown 扩展语法）。`uv run ruff check .` 与 `uv run ty check` 通过。
-- 前端：`npx tsc --noEmit`、`npm run lint`、本地 `npm run build` 通过；Playwright E2E 共 **11 个通过**（`e2e/admin.spec.ts`、`login.spec.ts`、`notifications.spec.ts`），2026-12-20 迁移后在本地 dev `http://localhost:3000` 跑过；**尚未做生产镜像重建/Compose 栈验证（按新流程留到阶段结束）**；仓库内尚无编辑器相关自动化测试。
+- 后端：`cd backend && uv run pytest`，共 **48 个测试通过**（2026-12-20 分类页包含父分类直挂文章改动后再次跑过；覆盖分类/标签/文章生命周期与可见性/密码/点赞/评论审核回复点赞/页面/闪念/书影/友链/设置/搜索归档/媒体上传/资料改密/概览/feed/sitemap/markdown 扩展语法）。`uv run ruff check .` 当时通过（`ty check` 在上轮通过，本轮未重跑）。
+- 前端：`npx tsc --noEmit`、`npm run lint` 在后台/Harmony 导航改造多个检查点通过（最近一次在评审配色改动之前；按用户要求之后未重跑）；`npm run build` 是上一轮结果。Playwright E2E 共 11 个上一轮通过（`e2e/admin.spec.ts` 已按新后台/文章页子导航更新，但本轮未重跑）；**尚未做生产镜像重建/Compose 栈验证（按流程留到阶段结束）**；仓库内尚无编辑器相关自动化测试。
 - 类型生成：后端运行后 `cd frontend && npm run generate-api`。
 - 已安装项目级 skills：`.claude/skills/fastapi`、`.claude/skills/shadcn`、`.claude/skills/frontend-design`，`skills-lock.json` 已跟踪。
 
@@ -157,12 +167,15 @@
 - 组件基座是 **Base UI**：用 `render` 属性（不是 `asChild`），toast 用 Base UI `toast.add()`；`Select` 若未给 `items` prop，`SelectValue` 需显式写中文子节点，否则显示原始 value。
 - shadcn 规则：语义化颜色 token、`gap-*` 代替 `space-y-*`、`size-*`、表单用 `FieldGroup`/`Field`、`data-invalid`/`aria-invalid`、按钮内图标加 `data-icon`、Dialog/Sheet/Drawer 必须有 Title。
 - 后台固定 Ocean 主题（`[data-area="admin"]` tokens + `.admin-*` 工具类）；前台主题 CSS 全部限定在 `.theme-flavor` / `.theme-harmony` 下，互不影响。
-- 文章正文存 Markdown，后端用 markdown-it-py + mdit-py-plugins + nh3 渲染（开启 `html: True` 并配合 nh3 白名单，支持 `==高亮==`、下划线/上下标 HTML、`:::note` 等提示块与 frontmatter 剥离）；后台编辑器使用 MDXEditor 4.6.5（客户端动态加载，WYSIWYG 表格、CodeMirror 深色代码块、提示块/Frontmatter、富文本/差异/源码三模式），不要再引入直接 `lexical` 0.54 依赖。
+- 文章正文存 Markdown，后端用 markdown-it-py + mdit-py-plugins + nh3 渲染（开启 `html: True` 并配合 nh3 白名单，支持 `==高亮==`、下划线/上下标 HTML、`:::note` 等提示块与 frontmatter 剥离）；后台编辑器使用 MDXEditor 4.6.5（客户端动态加载，WYSIWYG 表格、CodeMirror 深色代码块、提示块/Frontmatter、富文本/差异/源码三模式，加载时归一化 `::: tip` 类写法），不要再引入直接 `lexical` 0.54 依赖。
+- 后台页面不再使用 `AdminPageHeader`：页面操作统一包在 `<AdminPageActions>` 里渲染到顶栏右侧；面包屑当前页是唯一 `<h1>`，与后台顶栏 56px sticky 高度、编辑器工具栏 `top: 3.5rem` 配套。
+- HarmonyHues 主题样式全部集中在 `src/themes/harmony/harmony.css`（`.theme-harmony` 作用域），改配色请用 token（`--bg/--surface/--primary/--accent-warm/--primary-contrast/--accent-warm-contrast` 等，浅深两套）；断点只用 640/768/1024；左侧导航组件为 `HarmonyNav.tsx`（原 `HarmonyHeader.tsx` 已删除）；分类树由公共布局传入的 `categories` 构建，父分类整行切换、叶子链接显示文章数；侧边栏不显示「文章」「标签」，页脚不显示导航与订阅按钮。
+- **开发期验证约定**：用户明确要求不要主动跑验证（Playwright/截图/pytest/E2E/build），只改代码；用户反馈问题后再定位。
 - 单一事实来源：领域术语见 `GLOSSARY.md`，长期约定见 `CLAUDE.md`。
 
 ## 后续路线（建议）
 
-- 近期：编辑器已提交并暂告段落（后续可选：编辑器自动化测试、脚注插件、移动端观感）；其余打磨项见文首清单；阶段结束重建镜像并同步上传目录。
+- 近期：实现足迹/相册两个板块（目前占位）；继续 HarmonyHues/后台观感打磨；编辑器可按需补测试；其余打磨项见文首清单；阶段结束重建镜像并同步上传目录。
 - 中期增强：文章目录（TOC）、站内统计（PV/UV）、评论邮件/更多反垃圾、更多内置主题；为管理后台主要 CRUD 与前台主题切换补充 E2E。
 - 外站参考：如需继续查看用户 Halo 站 `weiyun.xin` 的布局，先确认本机已能访问（见「本机环境注意」）再操作。
 
@@ -176,6 +189,8 @@
 - 编辑页 `ready` 状态确保数据回填/本地草稿恢复完成后才挂载 `MarkdownEditor`（MDXEditor `markdown` prop 仅在挂载时读取）；自动保存/保存后的基线快照 `formSnapshotOf` 对象 key 顺序必须与当前表单快照一致，否则会误判永远 dirty 而循环自动保存；`handleChange` 收到 `initialMarkdownNormalize=true` 只同步预览、不标记 dirty。
 - E2E 登录会写入开发库通知数据；`e2e/notifications.spec.ts` 开头会先 `read-all` 清理未读再构造确定性数据。开发库中可能累积历史 sessions/notifications，属正常测试残留；跑截图前可用 seed 脚本重置（但会覆盖后台已改文案）。
 - 小螃蟹依赖页面横向边线落脚，扫描时排除 `hr` 与接近页面底色的边框，并排除 fixed/sticky 顶部容器；新增主题需要保证有可用的横向分割线或卡片/图片底边，且主题 CSS 作用域与 `.clawd-crab-root` 的 z-index 层级协调（小螃蟹在正文之上、弹窗/灯箱之下）。
-- 开发库/后台演示数据来自 seed 脚本，主题当前为 `flavor`；站点标题/作者名/描述已在后台改为「微云」相关文案，非必要不要重跑 `seed_demo --reset`。
+- 开发库/后台演示数据来自 seed 脚本，开发库 `appearance.theme` 当前为 `harmony`（用户已切到 HarmonyHues 验收；seed 默认写 `flavor`）；站点标题/作者名/描述已在后台改为「微云」相关文案，非必要不要重跑 `seed_demo --reset`。
+- 分类页（公开接口 `GET /api/v1/public/categories/{slug}`）除当前分类及子分类文章外，还包含直接挂在祖先（父）分类下的文章；子分类页面因此可能显示父分类直挂文章，分类树计数仍按自身+子树统计。
+- HarmonyHues 配色/可访问性（第二轮评审）：浅色 `--text-4 #67615a`（底上 5.42:1）、深色 `#938c84`；主色浅 `#4468cb`（底上 4.55:1、白字 5.14:1）、深 `#6f93e0`（深字 6.22:1）；`--accent-warm` 只用于装饰位（热门前 3 序号、标签云 is-top、精选/置顶徽章）；卡片阴影减半并带 1px `--border` 实线边框。
 - **MDXEditor 迁移注意**：不要重新安装 `lexical`/`@lexical/*` 0.54 直接依赖（会与 MDXEditor 的 0.48 栈产生多副本并在运行时抛 `GenericHTMLNode ... is not a constructor`）；MDXEditor 必须通过 `next/dynamic` 的 `ssr: false` 在客户端加载且插件在客户端初始化；`onChange(markdown, initialMarkdownNormalize)` 在挂载时可能因规范化触发一次，必须忽略其 dirty 标记；`getMarkdown()` 在源码/差异模式返回源码值；脚注在富文本模式触发 `linkReference` 解析错误，保留原文并提示切换源码模式；代码块语言 key 为 CodeMirror 别名（`javascript`/`typescript`/`cpp` 等，空串为纯文本）；MDXEditor 把 tooltip/菜单挂到 body 下的 `.mdxeditor-popup-container`（自带 `z-index: 2`），会低于管理后台 `sidebar-wrapper` 的 `z-index: 10` 而显示在编辑器卡片下面，已在 `globals.css` 将 `.mdxeditor-popup-container.admin-mdx-editor` 提到 `z-index: 40`（高于后台内容、低于 shadcn Dialog/Toast 的 50）；工具栏 sticky 依赖 `.mdxeditor` 使用 `overflow: clip`（改成 `hidden` 或 `auto` 会让 sticky 失效），工具栏 `top: 3.5rem; z-index: 5` 需要与后台顶栏 `header.admin-topbar`（`sticky top-0 h-14 z-10`）保持配套。
 - Docker 媒体卷 `blog_wwyy_uploads` 与本地 `backend/uploads` 分离，切换 dev/容器模式前务必同步（见「开发流程」）；当前 `backend/uploads` 174 个文件（含卷内 40 个），DB 20 条 media 全部可访问。

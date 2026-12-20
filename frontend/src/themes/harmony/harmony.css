@@ -2,27 +2,31 @@
    Scoped under .theme-harmony so the admin console is unaffected. */
 
 .theme-harmony {
-  --bg: #f2f3f4;
-  --surface: #f8f9fa;
-  --surface-2: #ebedee;
-  --surface-3: #e2e5e7;
-  --card: linear-gradient(160deg, #fafbfb 0, #f5f6f7 200px, #edeeef 480px);
-  --text-1: #2b3038;
-  --text-2: #444a54;
-  --text-3: #6b6b6b;
-  --text-4: #646b78;
-  --primary: #165dff;
-  --primary-strong: #0e42d2;
+  --bg: #f3f1ed;
+  --surface: #faf9f7;
+  --surface-2: #ece9e5;
+  --surface-3: #e3dfda;
+  --card: linear-gradient(160deg, #fbfaf8 0, #f7f5f2 200px, #f0ede9 480px);
+  --text-1: #2d2a27;
+  --text-2: #4a4641;
+  --text-3: #6f6a63;
+  --text-4: #67615a;
+  --primary: #4468cb;
+  --primary-strong: #3656b0;
   --primary-contrast: #ffffff;
-  --primary-soft: rgba(22, 93, 255, 0.1);
-  --border: #e3e6ea;
-  --line: rgba(0, 0, 0, 0.06);
+  --primary-soft: rgba(68, 104, 203, 0.11);
+  --accent-warm: #9c4725;
+  --accent-warm-strong: #833a1d;
+  --accent-warm-contrast: #ffffff;
+  --accent-warm-soft: rgba(156, 71, 37, 0.12);
+  --border: #e4e0da;
+  --line: rgba(60, 50, 40, 0.08);
   --radius-sm: 6px;
   --radius: 10px;
   --radius-lg: 14px;
-  --shadow-card: 6px 6px 16px rgba(148, 152, 156, 0.15), -6px -6px 16px rgba(255, 255, 255, 0.5);
-  --shadow-hover: 10px 10px 24px rgba(148, 152, 156, 0.2), -8px -8px 20px rgba(255, 255, 255, 0.5);
-  --shadow-nav: 0 6px 16px rgba(148, 152, 156, 0.1);
+  --shadow-card: 6px 6px 16px rgba(120, 108, 92, 0.14), -6px -6px 16px rgba(255, 252, 247, 0.55);
+  --shadow-hover: 10px 10px 24px rgba(120, 108, 92, 0.18), -8px -8px 20px rgba(255, 252, 247, 0.55);
+  --shadow-nav: 0 6px 16px rgba(120, 108, 92, 0.1);
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC",
     "Noto Sans SC", "Microsoft YaHei", "Segoe UI", sans-serif;
   --font-code: "SF Mono", SFMono-Regular, Menlo, Consolas, "PingFang SC", monospace;
@@ -40,21 +44,25 @@
 }
 
 html[data-mode="dark"] .theme-harmony {
-  --bg: #0d0f13;
-  --surface: #171a21;
-  --surface-2: #1f232c;
-  --surface-3: #272c37;
-  --card: linear-gradient(160deg, #1b1f28 0, #171a21 200px, #12151b 480px);
-  --text-1: #e9ebf0;
-  --text-2: #c3c8d1;
-  --text-3: #8f96a3;
-  --text-4: #8c94a1;
-  --primary: #5b91ff;
-  --primary-strong: #82abff;
-  --primary-contrast: #0d0f13;
-  --primary-soft: rgba(91, 145, 255, 0.16);
-  --border: rgba(255, 255, 255, 0.08);
-  --line: rgba(255, 255, 255, 0.07);
+  --bg: #121110;
+  --surface: #1a1817;
+  --surface-2: #242220;
+  --surface-3: #2e2b28;
+  --card: linear-gradient(160deg, #1f1d1b 0, #1a1817 200px, #151413 480px);
+  --text-1: #edeae6;
+  --text-2: #c8c3bd;
+  --text-3: #97918a;
+  --text-4: #938c84;
+  --primary: #6f93e0;
+  --primary-strong: #8caaea;
+  --primary-contrast: #121110;
+  --primary-soft: rgba(111, 147, 224, 0.16);
+  --accent-warm: #d28a63;
+  --accent-warm-strong: #e09a74;
+  --accent-warm-contrast: #121110;
+  --accent-warm-soft: rgba(210, 138, 99, 0.16);
+  --border: rgba(255, 250, 242, 0.09);
+  --line: rgba(255, 250, 242, 0.07);
   --shadow-card: 6px 6px 16px rgba(0, 0, 0, 0.24), -4px -4px 12px rgba(255, 255, 255, 0.02);
   --shadow-hover: 10px 10px 24px rgba(0, 0, 0, 0.3), -4px -4px 12px rgba(255, 255, 255, 0.025);
   --shadow-nav: 0 6px 16px rgba(0, 0, 0, 0.25);
@@ -815,8 +823,8 @@ html[data-mode="dark"] .theme-harmony {
 }
 
 .theme-harmony .hm-hot-item:nth-child(-n + 3) .hm-hot-num {
-  background: var(--primary);
-  color: var(--primary-contrast);
+  background: var(--accent-warm);
+  color: var(--accent-warm-contrast);
 }
 
 .theme-harmony .hm-hot-title {
@@ -855,7 +863,11 @@ html[data-mode="dark"] .theme-harmony {
   height: 100%;
   width: var(--heat, 0%);
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--primary), #6aa1ff);
+  background: linear-gradient(
+    90deg,
+    var(--primary),
+    color-mix(in srgb, var(--primary) 55%, var(--bg))
+  );
 }
 
 .theme-harmony .hm-reply-item {
@@ -962,14 +974,23 @@ html[data-mode="dark"] .theme-harmony {
 }
 
 .theme-harmony .hm-tag-chip.is-top {
-  background: var(--primary-soft);
-  color: var(--primary);
+  background: var(--accent-warm-soft);
+  color: var(--accent-warm);
   font-size: 13px;
 }
 
 .theme-harmony .hm-tag-chip.is-top em {
-  color: var(--primary);
+  color: var(--accent-warm);
   opacity: 0.75;
+}
+
+.theme-harmony .hm-tag-chip.is-top:hover {
+  background: var(--accent-warm);
+  color: var(--accent-warm-contrast);
+}
+
+.theme-harmony .hm-tag-chip.is-top:hover em {
+  color: inherit;
 }
 
 .theme-harmony .hm-profile {
@@ -1084,11 +1105,9 @@ html[data-mode="dark"] .theme-harmony {
   z-index: 2;
   padding: 4px 12px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.42);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: var(--accent-warm);
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.92);
+  color: var(--accent-warm-contrast);
 }
 
 .theme-harmony .hm-hero__caption {
@@ -1243,8 +1262,8 @@ html[data-mode="dark"] .theme-harmony {
   left: 8px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: var(--primary);
-  color: var(--primary-contrast);
+  background: var(--accent-warm);
+  color: var(--accent-warm-contrast);
   font-size: 11px;
   font-weight: 600;
   line-height: 1.6;
@@ -2589,8 +2608,8 @@ html[data-mode="dark"] .theme-harmony .codeblock :is(.nf, .nc, .nn, .nt, .nd, .f
   flex: none;
   padding: 1px 7px;
   border-radius: 999px;
-  background: var(--primary-soft);
-  color: var(--primary);
+  background: var(--accent-warm-soft);
+  color: var(--accent-warm);
   font-size: 11px;
 }
 
@@ -3099,7 +3118,7 @@ html[data-mode="dark"] .theme-harmony .codeblock :is(.nf, .nc, .nn, .nt, .nd, .f
   align-items: flex-start;
   justify-content: center;
   padding: 14vh 16px 0;
-  background: rgba(15, 20, 30, 0.32);
+  background: rgba(28, 24, 20, 0.32);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   animation: hm-fade 0.2s ease both;
@@ -3299,7 +3318,7 @@ html[data-mode="dark"] .theme-harmony .codeblock :is(.nf, .nc, .nn, .nt, .nd, .f
   z-index: 3000;
   display: grid;
   place-items: center;
-  background: rgba(10, 12, 16, 0.88);
+  background: rgba(18, 16, 14, 0.88);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
   opacity: 0;
