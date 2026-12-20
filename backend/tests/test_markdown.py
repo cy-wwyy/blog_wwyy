@@ -24,11 +24,30 @@ def test_render_markdown_sanitizes_unsafe_html_and_links() -> None:
         '<img src="x" onerror="alert(1)">'
     )
     assert "<script" not in html
-    assert "&lt;script&gt;" in html
-    assert "<img" not in html
+    assert "onerror" not in html
+    assert '<img src="x">' in html
     assert 'target="_blank"' in html
     assert 'rel="noopener noreferrer"' in html
     assert 'href="javascript' not in html
+
+
+def test_render_markdown_extended_formatting_and_admonitions() -> None:
+    html = render_markdown(
+        "文本 <u>下划线</u> H<sub>2</sub>O x<sup>2</sup> ==高亮==\n\n"
+        ":::tip\n\n提示 **内容**\n\n:::"
+    )
+    assert "<u>下划线</u>" in html
+    assert "H<sub>2</sub>O" in html
+    assert "x<sup>2</sup>" in html
+    assert "<mark>高亮</mark>" in html
+    assert '<div class="admonition admonition-tip">' in html
+    assert "<strong>内容</strong>" in html
+
+
+def test_render_markdown_strips_leading_frontmatter() -> None:
+    html = render_markdown("---\ntitle: 标题\n---\n\n正文")
+    assert "title" not in html
+    assert "<p>正文</p>" in html
 
 
 def test_render_markdown_tables_tasklists_and_footnotes() -> None:

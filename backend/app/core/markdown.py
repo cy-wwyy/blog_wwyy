@@ -8,9 +8,12 @@ from typing import Any, cast
 
 import nh3
 from markdown_it import MarkdownIt
+from markdown_it.rules_inline import StateInline
 from markdown_it.token import Token
+from mdit_py_plugins.container import container_plugin
 from mdit_py_plugins.deflist import deflist_plugin
 from mdit_py_plugins.footnote import footnote_plugin
+from mdit_py_plugins.front_matter import front_matter_plugin
 from mdit_py_plugins.tasklists import tasklists_plugin
 from pygments import highlight as pygments_highlight
 from pygments.formatters.html import HtmlFormatter
@@ -58,6 +61,7 @@ ALLOWED_TAGS = {
     "th",
     "thead",
     "tr",
+    "u",
     "ul",
 }
 
@@ -184,20 +188,78 @@ def _post_process_inline(state: Any) -> None:
                     child.attrSet("loading", "lazy")
 
 
+def _mark_inline(state: StateInline, silent: bool) -> bool:
+    """Parse ``==highlight==`` into ``<mark>`` tokens."""
+    src = state.src
+    pos = state.pos
+    if pos + 5 > state.posMax or src[pos : pos + 2] != "==":
+        return False
+    if pos > 0 and src[pos - 1] == "=":
+        return False
+    content_start = pos + 2
+    if src[content_start].isspace():
+        return False
+    content_end = src.find("==", content_start, state.posMax)
+    if (
+        content_end == -1
+        or src[content_end - 1].isspace()
+        or (content_end + 2 < state.posMax and src[content_end + 2] == "=")
+    ):
+        return False
+    if silent:
+        return True
+    inner = src[content_start:content_end]
+    tokens: list[Token] = []
+    state.md.inline.parse(inner, state.md, state.env, tokens)
+    open_token = state.push("mark_open", "mark", 1)
+    open_token.markup = "=="
+    for token in tokens:
+        token.level += state.level
+        state.tokens.append(token)
+        state.tokens_meta.append(None)
+    close_token = state.push("mark_close", "mark", -1)
+    close_token.markup = "=="
+    state.pos = content_end + 2
+    return True
+
+
+def _admonition_render(
+    _renderer: Any,
+    tokens: list[Token],
+    idx: int,
+    _options: Any,
+    _env: Any,
+) -> str:
+    token = tokens[idx]
+    if token.nesting == 1:
+        name = token.type.removeprefix("container_").removesuffix("_open")
+        return f'<div class="admonition admonition-{html_lib.escape(name)}">\n'
+    return "</div>\n"
+
+
 def _build_markdown() -> MarkdownIt:
     md = MarkdownIt(
         "commonmark",
         {
-            "html": False,
+            "html": True,
             "linkify": True,
             "typographer": False,
             "breaks": False,
         },
     )
     md.enable(["table", "strikethrough"])
+    md.inline.ruler.after("emphasis", "mark", _mark_inline)
     md.use(footnote_plugin)
     md.use(tasklists_plugin)
     md.use(deflist_plugin)
+    md.use(front_matter_plugin)
+    for admonition_name in ("note", "tip", "info", "danger", "caution"):
+        md.use(
+            container_plugin,
+            name=admonition_name,
+            marker=":",
+            render=_admonition_render,
+        )
     md.core.ruler.after("inline", "heading_ids", _heading_ids)
     md.core.ruler.after("inline", "post_process_inline", _post_process_inline)
     renderer = cast(Any, md.renderer)

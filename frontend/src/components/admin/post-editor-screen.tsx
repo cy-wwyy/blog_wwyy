@@ -5,24 +5,19 @@
 import {
   ArrowLeftIcon,
   CheckIcon,
-  Columns2Icon,
-  EyeIcon,
   ImageIcon,
   ImagePlusIcon,
-  PencilIcon,
   PlusIcon,
   SaveIcon,
   SendIcon,
   XIcon,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  LexicalEditor,
-  type LexicalEditorHandle,
-} from "@/components/admin/lexical-editor";
+import type { MarkdownEditorHandle } from "@/components/admin/markdown-editor";
 import { MediaPickerDialog } from "@/components/admin/media-picker-dialog";
 import { AdminPageHeader } from "@/components/admin/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -51,9 +46,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
-  previewMarkdown,
   useAdminPost,
   useCreatePost,
   useUpdatePost,
@@ -68,14 +61,25 @@ import {
 } from "@/hooks/use-taxonomy";
 import { cn } from "@/lib/utils";
 
-type ViewMode = "edit" | "split" | "preview";
+const MarkdownEditor = dynamic(
+  () =>
+    import("@/components/admin/markdown-editor").then(
+      (mod) => mod.MarkdownEditor
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[520px] rounded-xl border border-border bg-white/60" />
+    ),
+  }
+);
+
 type PostStatus = "draft" | "published";
 type PostVisibility = "public" | "unlisted" | "private";
 
 const NEW_DRAFT_STORAGE_KEY = "blog-wwyy:new-post-draft";
 const AUTOSAVE_DELAY = 2000;
 const DRAFT_BACKUP_DELAY = 800;
-const PREVIEW_DELAY = 250;
 
 interface FormSnapshotFields {
   title: string;
@@ -152,7 +156,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   const updatePostAsync = updatePost.mutateAsync;
 
   const initialized = useRef(false);
-  const editorRef = useRef<LexicalEditorHandle>(null);
+  const editorRef = useRef<MarkdownEditorHandle>(null);
   const contentVersionRef = useRef(0);
   const autosaveInFlightRef = useRef(false);
 
@@ -161,7 +165,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   const [slug, setSlug] = useState("");
   const [summary, setSummary] = useState("");
   const [initialContent, setInitialContent] = useState("");
-  const [previewSource, setPreviewSource] = useState("");
+  const [latestMarkdown, setLatestMarkdown] = useState("");
   const [contentDirty, setContentDirty] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState(EMPTY_FORM_SNAPSHOT);
   const [savedStatus, setSavedStatus] = useState<PostStatus>("draft");
@@ -176,11 +180,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   const [hasPassword, setHasPassword] = useState(false);
   const [removePassword, setRemovePassword] = useState(false);
   const [newTagName, setNewTagName] = useState("");
-  const [viewMode, setViewMode] = useState<ViewMode>("split");
   const [coverPickerOpen, setCoverPickerOpen] = useState(false);
-  const [previewHtml, setPreviewHtml] = useState("");
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [autosaving, setAutosaving] = useState(false);
 
@@ -198,7 +198,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     setSlug(data.slug);
     setSummary(nextSummary);
     setInitialContent(data.content);
-    setPreviewSource(data.content);
+    setLatestMarkdown(data.content);
     setContentDirty(false);
     setStatus(nextStatus);
     setSavedStatus(nextStatus);
@@ -261,7 +261,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
                 : []
             );
             setInitialContent(draftContent);
-            setPreviewSource(draftContent);
+            setLatestMarkdown(draftContent);
             setContentDirty(Boolean(draftContent));
             toast.add({
               title: "已恢复上次未保存的草稿",
@@ -277,34 +277,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [isEditing]);
-
-  useEffect(() => {
-    if (viewMode === "edit") return;
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      if (!previewSource.trim()) {
-        setPreviewHtml("");
-        setPreviewError(null);
-        return;
-      }
-      setPreviewLoading(true);
-      try {
-        const html = await previewMarkdown(previewSource);
-        if (cancelled) return;
-        setPreviewHtml(html);
-        setPreviewError(null);
-      } catch (error) {
-        if (cancelled) return;
-        setPreviewError((error as Error).message);
-      } finally {
-        if (!cancelled) setPreviewLoading(false);
-      }
-    }, PREVIEW_DELAY);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [previewSource, viewMode]);
 
   const categoryOptions = useMemo(
     () => flattenCategoryOptions(categoriesQuery.data ?? []),
@@ -332,7 +304,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   const saving = createPost.isPending || updatePost.isPending;
 
   const handleEditorChange = useCallback((markdown: string) => {
-    setPreviewSource(markdown);
+    setLatestMarkdown(markdown);
   }, []);
 
   const handleEditorDirty = useCallback(() => {
@@ -358,7 +330,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
       title.trim() ||
         slug.trim() ||
         summary.trim() ||
-        previewSource.trim() ||
+        latestMarkdown.trim() ||
         tagIds.length > 0 ||
         coverId ||
         categoryId !== "none"
@@ -377,7 +349,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
           title,
           slug,
           summary,
-          content: editorRef.current?.getMarkdown() ?? previewSource,
+          content: editorRef.current?.getMarkdown() ?? latestMarkdown,
           status,
           visibility,
           isPinned,
@@ -399,7 +371,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     title,
     slug,
     summary,
-    previewSource,
+    latestMarkdown,
     status,
     visibility,
     isPinned,
@@ -419,7 +391,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
       if (autosaveInFlightRef.current) return;
       autosaveInFlightRef.current = true;
       setAutosaving(true);
-      const markdown = editorRef.current?.getMarkdown() ?? previewSource;
+      const markdown = editorRef.current?.getMarkdown() ?? latestMarkdown;
       const versionAtSave = contentVersionRef.current;
       const payload: PostUpdate = {
         title: title.trim(),
@@ -482,7 +454,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     categoryId,
     tagIds,
     coverId,
-    previewSource,
+    latestMarkdown,
     saving,
     autosaving,
     updatePostAsync,
@@ -513,7 +485,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
       return;
     }
     const targetStatus = nextStatus ?? status;
-    const markdown = editorRef.current?.getMarkdown() ?? previewSource;
+    const markdown = editorRef.current?.getMarkdown() ?? latestMarkdown;
     const versionAtSave = contentVersionRef.current;
     const trimmedTitle = title.trim();
     const base = {
@@ -545,7 +517,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
         setHasPassword(updated.has_password);
         setPassword("");
         setRemovePassword(false);
-        setPreviewSource(markdown);
+        setLatestMarkdown(markdown);
         setSavedSnapshot(
           formSnapshotOf({
             title,
@@ -680,90 +652,15 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
             </div>
           </section>
 
-          <section className="admin-glass-card rounded-2xl p-4 sm:p-5">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[15px] font-semibold tracking-tight">正文</h2>
-              <ToggleGroup
-                variant="outline"
-                size="sm"
-                spacing={0}
-                value={[viewMode]}
-                onValueChange={(value) => {
-                  const next = value[0];
-                  if (next === "edit" || next === "split" || next === "preview") {
-                    setViewMode(next);
-                  }
-                }}
-              >
-                <ToggleGroupItem value="edit">
-                  <PencilIcon data-icon="inline-start" />
-                  编辑
-                </ToggleGroupItem>
-                <ToggleGroupItem value="split">
-                  <Columns2Icon data-icon="inline-start" />
-                  分栏
-                </ToggleGroupItem>
-                <ToggleGroupItem value="preview">
-                  <EyeIcon data-icon="inline-start" />
-                  预览
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </div>
-
-            <div
-              className={cn(
-                "grid gap-4",
-                viewMode === "split" && "lg:grid-cols-2"
-              )}
-            >
-              <div
-                className={cn(
-                  "min-w-0",
-                  viewMode === "preview" && "hidden"
-                )}
-              >
-                <LexicalEditor
-                  key={postId ?? "new"}
-                  ref={editorRef}
-                  value={initialContent}
-                  onChange={handleEditorChange}
-                  onDirty={handleEditorDirty}
-                />
-              </div>
-              {viewMode !== "edit" ? (
-                <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-white/70">
-                  <div className="flex items-center justify-between border-b border-border px-3 py-2 text-xs text-muted-foreground">
-                    <span>预览</span>
-                    {previewLoading ? (
-                      <span className="inline-flex items-center gap-1">
-                        <Spinner className="size-3" /> 渲染中…
-                      </span>
-                    ) : (
-                      <span>{previewSource.length} 字符</span>
-                    )}
-                  </div>
-                  <div className="max-h-[560px] overflow-y-auto p-4">
-                    {previewError ? (
-                      <Alert variant="destructive">
-                        <AlertTitle>预览失败</AlertTitle>
-                        <AlertDescription>{previewError}</AlertDescription>
-                      </Alert>
-                    ) : previewHtml ? (
-                      <div
-                        className="admin-markdown-preview"
-                        // Backend HTML is sanitized by nh3.
-                        dangerouslySetInnerHTML={{ __html: previewHtml }}
-                      />
-                    ) : (
-                      <p className="py-10 text-center text-sm text-muted-foreground">
-                        在左侧输入内容后，这里会显示渲染效果。
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          </section>
+          <div className="min-w-0">
+            <MarkdownEditor
+              key={postId ?? "new"}
+              editorRef={editorRef}
+              value={initialContent}
+              onChange={handleEditorChange}
+              onDirty={handleEditorDirty}
+            />
+          </div>
         </div>
 
         <aside className="flex min-w-0 flex-col gap-4">

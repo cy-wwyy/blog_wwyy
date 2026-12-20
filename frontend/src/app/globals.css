@@ -343,604 +343,257 @@
   }
 }
 
-/* ── Admin rich text editor (Lexical) ───────────────────────── */
-.admin-lexical .lexical-shell {
-  overflow: hidden;
-  border-radius: 0.75rem;
+/* ── Admin rich text editor (MDXEditor) ─────────────────────── */
+.admin-mdx-editor {
+  /* Map the Ocean admin palette onto MDXEditor's semantic CSS variables.
+     The class is applied to both the editor root and its body-mounted popup
+     container so portaled menus/dialogs inherit the same theme. */
+  --accentBase: #eff6ff;
+  --accentBgSubtle: rgba(59, 130, 246, 0.05);
+  --accentBg: rgba(59, 130, 246, 0.1);
+  --accentBgHover: rgba(59, 130, 246, 0.14);
+  --accentBgActive: rgba(59, 130, 246, 0.18);
+  --accentLine: rgba(59, 130, 246, 0.22);
+  --accentBorder: rgba(59, 130, 246, 0.3);
+  --accentBorderHover: rgba(59, 130, 246, 0.45);
+  --accentSolid: #3b82f6;
+  --accentSolidHover: #2563eb;
+  --accentText: #2563eb;
+  --accentTextContrast: #0e1731;
+
+  --basePageBg: rgba(255, 255, 255, 0.75);
+  --baseBase: #ffffff;
+  --baseBgSubtle: rgba(255, 255, 255, 0.72);
+  --baseBg: rgba(255, 255, 255, 0.75);
+  --baseBgHover: rgba(59, 130, 246, 0.06);
+  --baseBgActive: rgba(59, 130, 246, 0.1);
+  --baseLine: rgba(59, 130, 246, 0.12);
+  --baseBorder: rgba(59, 130, 246, 0.18);
+  --baseBorderHover: rgba(59, 130, 246, 0.35);
+  --baseSolid: #4a6a9d;
+  --baseSolidHover: #0e1731;
+  --baseText: #4a6a9d;
+  --baseTextContrast: #0e1731;
+
+  --admonitionNoteBg: rgba(59, 130, 246, 0.06);
+  --admonitionNoteBorder: rgba(59, 130, 246, 0.4);
+  --admonitionTipBg: #ecfdf5;
+  --admonitionTipBorder: #10b981;
+  --admonitionInfoBg: #eff6ff;
+  --admonitionInfoBorder: #3b82f6;
+  --admonitionCautionBg: #fffbeb;
+  --admonitionCautionBorder: #f59e0b;
+  --admonitionDangerBg: #fef2f2;
+  --admonitionDangerBorder: #ef4444;
+  --error-color: var(--destructive);
+
+  --font-body: var(--font-sans);
+  --font-mono: var(--font-geist-mono);
+  --text-base: 15px;
+  --text-sm: 13px;
+  --text-xs: 12px;
+  --text-xxs: 11px;
+}
+
+/* MDXEditor portals its tooltips/menus into a body-level container with
+   z-index: 2, which loses to the admin sidebar wrapper's stacking context
+   (z-index: 10) and renders tooltips underneath the editor card. */
+.mdxeditor-popup-container.admin-mdx-editor {
+  z-index: 40;
+}
+
+.admin-mdx .mdxeditor {
+  /* `clip` keeps the rounded corners without creating a scroll container,
+     so the toolbar below can stay sticky against the viewport. */
+  overflow: clip;
   border: 1px solid var(--border);
+  border-radius: 0.75rem;
   background: rgba(255, 255, 255, 0.75);
 }
 
-.admin-lexical .lexical-toolbar {
-  display: flex;
+.admin-mdx .mdxeditor-toolbar {
+  /* Stay pinned below the 56px sticky admin topbar (z-10) while the
+     document scrolls; opaque background keeps article text from showing
+     through behind the toolbar. */
+  position: sticky;
+  top: 3.5rem;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
+  width: 100%;
+  height: auto;
+  min-height: 42px;
+  gap: 2px 4px;
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);
-  background: rgba(59, 130, 246, 0.04);
+  border-radius: 0;
+  background: rgba(247, 250, 255, 0.97);
+  backdrop-filter: blur(12px);
+  overflow: visible;
+  z-index: 5;
 }
 
-.admin-lexical .lexical-toolbar-sep {
-  width: 1px;
-  height: 18px;
-  margin: 0 4px;
-  background: var(--border);
-}
-
-.admin-lexical .lexical-toolbar-btn {
-  display: inline-flex;
+.admin-mdx .mdxeditor-toolbar > div {
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
-  height: 28px;
-  min-width: 28px;
-  padding: 0 7px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted-foreground);
-  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
-  cursor: pointer;
+  gap: 2px 4px;
+  min-width: 0;
 }
 
-.admin-lexical .lexical-toolbar-btn:hover {
+.admin-mdx .mdxeditor-toolbar > div:last-child {
+  margin-left: auto;
+}
+
+.admin-mdx .mdxeditor-toolbar svg {
+  width: 18px;
+  height: 18px;
+}
+
+.admin-mdx .mdxeditor-toolbar [data-toolbar-item] {
+  padding: 3px 5px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.admin-mdx .mdxeditor-toolbar [data-toolbar-item]:hover {
   background: rgba(59, 130, 246, 0.1);
   color: var(--foreground);
 }
 
-.admin-lexical .lexical-toolbar-btn.is-active {
+.admin-mdx .mdxeditor-toolbar [data-toolbar-item][data-state="on"],
+.admin-mdx .mdxeditor-toolbar [data-toolbar-item][data-active="true"] {
   background: rgba(59, 130, 246, 0.14);
-  border-color: rgba(59, 130, 246, 0.25);
   color: var(--primary);
 }
 
-.admin-lexical .lexical-toolbar-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
+.admin-mdx .mdxeditor-toolbar [data-toolbar-item][aria-label="段落样式"],
+.admin-mdx .mdxeditor-toolbar button[role="combobox"] {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
 }
 
-.admin-lexical .lexical-toolbar-btn:disabled:hover {
-  background: transparent;
-  color: var(--muted-foreground);
+.admin-mdx .mdxeditor-root-contenteditable {
+  min-height: 460px;
+  overflow: visible;
 }
 
-.admin-lexical .lexical-editor {
+.admin-mdx .admin-mdx-content {
   min-height: 460px;
   padding: 20px 22px;
   outline: none;
-  font-size: 15px;
-  line-height: 1.8;
-  color: var(--foreground);
-}
-
-.admin-lexical .lexical-editor p {
-  margin: 0 0 1em;
-}
-
-.admin-lexical .lexical-editor .lex-p:empty::before {
-  content: attr(data-placeholder);
-  color: var(--muted-foreground);
-  pointer-events: none;
-}
-
-.admin-lexical .lex-h1 {
-  margin: 0 0 16px;
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.admin-lexical .lex-h2 {
-  margin: 24px 0 10px;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.admin-lexical .lex-h3 {
-  margin: 18px 0 8px;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.admin-lexical .lex-h4 {
-  margin: 14px 0 6px;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.admin-lexical .lex-quote {
-  margin: 1em 0;
-  padding: 4px 0 4px 14px;
-  border-left: 3px solid rgba(59, 130, 246, 0.4);
-  color: var(--muted-foreground);
-}
-
-.admin-lexical .lex-ul,
-.admin-lexical .lex-ol {
-  margin: 0 0 1em;
-  padding-left: 1.5em;
-}
-
-.admin-lexical .lex-ul {
-  list-style: disc;
-}
-
-.admin-lexical .lex-ol {
-  list-style: decimal;
-}
-
-.admin-lexical .lex-li {
-  margin: 4px 0;
-}
-
-.admin-lexical .lex-checklist {
-  list-style: none;
-  padding-left: 0.2em;
-}
-
-.admin-lexical .lex-checklist-checked,
-.admin-lexical .lex-checklist-unchecked {
-  position: relative;
-  padding-left: 1.7em;
-  cursor: pointer;
-}
-
-.admin-lexical .lex-checklist-unchecked::before,
-.admin-lexical .lex-checklist-checked::before {
-  content: "";
-  position: absolute;
-  top: 0.3em;
-  left: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 1.05em;
-  height: 1.05em;
-  border: 1.5px solid rgba(59, 130, 246, 0.45);
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.9);
-  font-size: 0.85em;
-  line-height: 1;
-}
-
-.admin-lexical .lex-checklist-checked::before {
-  content: "✓";
-  border-color: var(--primary);
-  background: var(--primary);
-  color: #fff;
-  font-weight: 700;
-}
-
-.admin-lexical .lex-checklist-checked:focus-visible,
-.admin-lexical .lex-checklist-unchecked:focus-visible {
-  outline: 2px solid rgba(59, 130, 246, 0.3);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-
-.admin-lexical .lex-bold {
-  font-weight: 700;
-}
-
-.admin-lexical .lex-italic {
-  font-style: italic;
-}
-
-.admin-lexical .lex-strike {
-  text-decoration: line-through;
-}
-
-.admin-lexical .lex-inline-code {
-  padding: 2px 5px;
-  border-radius: 4px;
-  background: rgba(59, 130, 246, 0.08);
-  font-family: var(--font-mono);
-  font-size: 0.88em;
-}
-
-.admin-lexical .lex-link {
-  color: var(--primary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.admin-lexical .lex-code {
-  position: relative;
-  display: block;
-  margin: 1em 0;
-  padding: 42px 14px 12px 56px;
-  border-radius: 8px;
-  border: 1px solid rgba(59, 130, 246, 0.16);
-  background: #0e1731;
-  color: #e6edf7;
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  line-height: 1.7;
-  white-space: pre;
-  overflow-x: auto;
-  tab-size: 2;
-}
-
-.admin-lexical .lex-code:not([data-language]) {
-  padding-top: 12px;
-}
-
-.admin-lexical .lex-code::after {
-  content: attr(data-language);
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  display: flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: rgba(230, 237, 247, 0.65);
-  pointer-events: none;
-  white-space: pre;
-}
-
-.admin-lexical .lex-code:not([data-language])::after {
-  display: none;
-}
-
-.admin-lexical .lex-code::before {
-  content: attr(data-gutter);
-  position: absolute;
-  top: 42px;
-  left: 0;
-  width: 42px;
-  padding-right: 10px;
-  box-sizing: border-box;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
-  text-align: right;
-  white-space: pre;
-  font-family: inherit;
-  font-size: inherit;
-  line-height: inherit;
-  color: rgba(230, 237, 247, 0.35);
-  user-select: none;
-  pointer-events: none;
-}
-
-.admin-lexical .lex-code:not([data-language])::before {
-  top: 12px;
-}
-
-.admin-lexical .lex-token-keyword {
-  color: #93c5fd;
-}
-
-.admin-lexical .lex-token-string {
-  color: #fcd34d;
-}
-
-.admin-lexical .lex-token-comment {
-  color: #7c8aa5;
-}
-
-.admin-lexical .lex-token-number {
-  color: #6ee7b7;
-}
-
-.admin-lexical .lex-token-function {
-  color: #c4b5fd;
-  font-weight: 600;
-}
-
-.admin-lexical .lex-token-attr,
-.admin-lexical .lex-token-variable,
-.admin-lexical .lex-token-inserted {
-  color: #fcd34d;
-}
-
-.admin-lexical .lex-token-builtin,
-.admin-lexical .lex-token-operator {
-  color: #6ee7b7;
-}
-
-.admin-lexical .lex-token-selector {
-  color: #c4b5fd;
-}
-
-.admin-lexical .lex-token-punctuation {
-  color: #b6c2d9;
-}
-
-.admin-lexical .lex-token-deleted {
-  color: #fca5a5;
-}
-
-.admin-lexical .lex-table {
-  width: 100%;
-  margin: 0.8em 0;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.admin-lexical .lex-table th,
-.admin-lexical .lex-table td {
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  text-align: left;
-}
-
-.admin-lexical .lex-image-wrap {
-  display: block;
-}
-
-.admin-lexical .lex-image-decorator {
-  position: relative;
-  display: block;
-  width: fit-content;
-  max-width: 100%;
-  margin: 0.6em auto;
-}
-
-.admin-lexical .lex-image {
-  display: block;
-  max-width: 100%;
-  border-radius: 8px;
-}
-
-.admin-lexical .lex-image--selected {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.admin-lexical .lex-image-remove {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: 999px;
-  background: rgba(14, 23, 49, 0.72);
-  color: #fff;
-  opacity: 0;
-  cursor: pointer;
-  transition: opacity 0.15s, background-color 0.15s;
-}
-
-.admin-lexical .lex-image-decorator:hover .lex-image-remove,
-.admin-lexical .lex-image-decorator:focus-within .lex-image-remove {
-  opacity: 1;
-}
-
-.admin-lexical .lex-image-remove:hover {
-  background: var(--destructive);
-}
-
-.admin-lexical .lex-raw-block-card {
-  margin: 0.9em 0;
-  padding: 8px 10px 10px;
-  border: 1px dashed rgba(59, 130, 246, 0.35);
-  border-radius: 10px;
-  background: rgba(59, 130, 246, 0.04);
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-.admin-lexical .lex-raw-block-card.is-selected {
-  border-color: rgba(59, 130, 246, 0.65);
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.12);
-}
-
-.admin-lexical .lex-raw-block__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  margin-bottom: 6px;
-}
-
-.admin-lexical .lex-raw-block__title {
-  order: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--primary);
-}
-
-.admin-lexical .lex-raw-block__hint {
-  order: 3;
-  flex-basis: 100%;
-  min-width: 0;
-  font-size: 11px;
-  color: var(--muted-foreground);
-}
-
-.admin-lexical .lex-raw-block__remove {
-  order: 2;
-  height: 24px;
-  margin-left: auto;
-  padding: 0 6px;
-  font-size: 11px;
-  color: var(--muted-foreground);
-}
-
-.admin-lexical .lex-raw-block__remove:hover {
-  color: var(--destructive);
-}
-
-.admin-lexical .lex-raw-block__input {
-  min-height: 84px;
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  line-height: 1.65;
-  background: rgba(255, 255, 255, 0.8);
-  resize: vertical;
-}
-
-.admin-lexical .lex-placeholder {
-  position: absolute;
-  top: 20px;
-  left: 22px;
-  color: var(--muted-foreground);
-  pointer-events: none;
-  font-size: 15px;
-}
-
-.admin-lexical .lexical-editor-wrap {
-  position: relative;
-}
-
-/* ── Admin markdown preview (rendered HTML) ─────────────────── */
-.admin-markdown-preview {
+  font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.8;
   color: var(--foreground);
   overflow-wrap: break-word;
 }
 
-.admin-markdown-preview > :first-child {
+.admin-mdx .admin-mdx-content > :first-child {
   margin-top: 0;
 }
 
-.admin-markdown-preview p {
+.admin-mdx .admin-mdx-content p {
   margin: 0 0 1em;
 }
 
-.admin-markdown-preview h1,
-.admin-markdown-preview h2,
-.admin-markdown-preview h3,
-.admin-markdown-preview h4 {
+.admin-mdx .admin-mdx-content h1,
+.admin-mdx .admin-mdx-content h2,
+.admin-mdx .admin-mdx-content h3,
+.admin-mdx .admin-mdx-content h4,
+.admin-mdx .admin-mdx-content h5,
+.admin-mdx .admin-mdx-content h6 {
   color: var(--foreground);
   font-weight: 600;
   line-height: 1.4;
 }
 
-.admin-markdown-preview h1 {
+.admin-mdx .admin-mdx-content h1 {
   margin: 0 0 16px;
   font-size: 24px;
   font-weight: 700;
   line-height: 1.35;
 }
 
-.admin-markdown-preview h2 {
+.admin-mdx .admin-mdx-content h2 {
   margin: 24px 0 10px;
   font-size: 20px;
 }
 
-.admin-markdown-preview h3 {
+.admin-mdx .admin-mdx-content h3 {
   margin: 18px 0 8px;
   font-size: 17px;
 }
 
-.admin-markdown-preview h4 {
+.admin-mdx .admin-mdx-content h4 {
   margin: 14px 0 6px;
   font-size: 15px;
 }
 
-.admin-markdown-preview strong {
-  color: var(--foreground);
+.admin-mdx .admin-mdx-content h5,
+.admin-mdx .admin-mdx-content h6 {
+  margin: 12px 0 6px;
+  font-size: 14px;
 }
 
-.admin-markdown-preview a {
+.admin-mdx .admin-mdx-content strong {
+  color: var(--foreground);
+  font-weight: 700;
+}
+
+.admin-mdx .admin-mdx-content a {
   color: var(--primary);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-.admin-markdown-preview ul,
-.admin-markdown-preview ol {
-  margin: 0 0 1em;
-  padding-left: 1.5em;
+.admin-mdx .admin-mdx-content mark {
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: rgba(250, 204, 21, 0.35);
+  color: inherit;
 }
 
-.admin-markdown-preview ul {
-  list-style: disc;
-}
-
-.admin-markdown-preview ol {
-  list-style: decimal;
-}
-
-.admin-markdown-preview li {
-  margin: 4px 0;
-}
-
-.admin-markdown-preview blockquote {
+.admin-mdx .admin-mdx-content blockquote {
   margin: 1em 0;
   padding: 4px 0 4px 14px;
   border-left: 3px solid rgba(59, 130, 246, 0.4);
   color: var(--muted-foreground);
 }
 
-.admin-markdown-preview blockquote > :last-child {
+.admin-mdx .admin-mdx-content blockquote > :last-child {
   margin-bottom: 0;
 }
 
-.admin-markdown-preview hr {
+.admin-mdx .admin-mdx-content ul,
+.admin-mdx .admin-mdx-content ol {
+  margin: 0 0 1em;
+  padding-left: 1.5em;
+}
+
+.admin-mdx .admin-mdx-content ul {
+  list-style: disc;
+}
+
+.admin-mdx .admin-mdx-content ol {
+  list-style: decimal;
+}
+
+.admin-mdx .admin-mdx-content li {
+  margin: 4px 0;
+}
+
+.admin-mdx .admin-mdx-content li p {
+  margin: 0;
+}
+
+.admin-mdx .admin-mdx-content hr {
   margin: 1.5em 0;
   border: 0;
   border-top: 1px solid var(--border);
 }
 
-.admin-markdown-preview .footnotes-sep {
-  margin-top: 2em;
-}
-
-.admin-markdown-preview .footnotes {
-  color: var(--muted-foreground);
-  font-size: 0.92em;
-}
-
-.admin-markdown-preview .footnotes-list {
-  padding-left: 1.4em;
-}
-
-.admin-markdown-preview .footnote-ref {
-  font-size: 0.75em;
-  line-height: 0;
-}
-
-.admin-markdown-preview .footnote-ref a {
-  padding: 0 2px;
-  text-decoration: none;
-}
-
-.admin-markdown-preview .footnote-backref {
-  margin-left: 4px;
-  text-decoration: none;
-}
-
-.admin-markdown-preview .contains-task-list {
-  list-style: none;
-  padding-left: 0.2em;
-}
-
-.admin-markdown-preview .task-list-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  list-style: none;
-}
-
-.admin-markdown-preview .task-list-item-checkbox {
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-  margin: 0.4em 0 0;
-  accent-color: var(--primary);
-}
-
-.admin-markdown-preview code {
+.admin-mdx .admin-mdx-content code {
   padding: 2px 5px;
   border-radius: 4px;
   background: rgba(59, 130, 246, 0.08);
@@ -948,113 +601,154 @@
   font-size: 0.88em;
 }
 
-.admin-markdown-preview table {
+.admin-mdx .admin-mdx-content img {
+  display: block;
+  max-width: 100%;
+  margin: 0.6em auto;
+  border-radius: 8px;
+}
+
+.admin-mdx .admin-mdx-content table {
   width: 100%;
   margin: 1em 0;
   border-collapse: collapse;
   font-size: 13px;
 }
 
-.admin-markdown-preview th,
-.admin-markdown-preview td {
+.admin-mdx .admin-mdx-content th,
+.admin-mdx .admin-mdx-content td {
   padding: 6px 10px;
   border: 1px solid var(--border);
   text-align: left;
 }
 
-.admin-markdown-preview th {
+.admin-mdx .admin-mdx-content th {
   background: rgba(59, 130, 246, 0.06);
   font-weight: 600;
 }
 
-.admin-markdown-preview img {
-  display: block;
-  max-width: 100%;
+.admin-mdx .admin-mdx-content [class*="_admonition"] {
+  margin: 1em 0;
+  padding: 10px 14px;
+  border: 1px solid var(--admonitionNoteBorder);
+  border-left-width: 3px;
   border-radius: 8px;
-  margin: 0.6em auto;
+  background: var(--admonitionNoteBg);
 }
 
-.admin-markdown-preview .codeblock {
+.admin-mdx .admin-mdx-content [class*="_admonition"] > :last-child {
+  margin-bottom: 0;
+}
+
+.admin-mdx .admin-mdx-content [class*="_admonitionTip_"] {
+  border-color: var(--admonitionTipBorder);
+  background: var(--admonitionTipBg);
+}
+
+.admin-mdx .admin-mdx-content [class*="_admonitionInfo_"] {
+  border-color: var(--admonitionInfoBorder);
+  background: var(--admonitionInfoBg);
+}
+
+.admin-mdx .admin-mdx-content [class*="_admonitionCaution_"] {
+  border-color: var(--admonitionCautionBorder);
+  background: var(--admonitionCautionBg);
+}
+
+.admin-mdx .admin-mdx-content [class*="_admonitionDanger_"] {
+  border-color: var(--admonitionDangerBorder);
+  background: var(--admonitionDangerBg);
+}
+
+/* Code blocks (CodeMirror) inside the editor */
+.admin-mdx .admin-mdx-content [class*="_codeMirrorWrapper_"] {
   margin: 1em 0;
-  border-radius: 8px;
   overflow: hidden;
   border: 1px solid rgba(59, 130, 246, 0.16);
+  border-radius: 8px;
   background: #0e1731;
   color: #e6edf7;
 }
 
-.admin-markdown-preview .codeblock__bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 32px;
-  padding: 0 12px;
+.admin-mdx .admin-mdx-content [class*="_codeMirrorToolbar_"] {
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: rgba(230, 237, 247, 0.65);
+  background: rgba(255, 255, 255, 0.03);
 }
 
-.admin-markdown-preview .codeblock pre {
-  margin: 0;
-  padding: 10px 0;
-  overflow-x: auto;
+.admin-mdx .admin-mdx-content [class*="_codeMirrorToolbar_"] button {
+  color: rgba(230, 237, 247, 0.75);
+  background: transparent;
+}
+
+.admin-mdx .admin-mdx-content [class*="_codeMirrorToolbar_"] button[role="combobox"] {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(230, 237, 247, 0.85);
+  font-size: 11px;
+}
+
+.admin-mdx .admin-mdx-content [class*="_codeMirrorToolbar_"] button[role="combobox"] span {
+  color: inherit;
+}
+
+.admin-mdx .admin-mdx-content [class*="_codeMirrorToolbar_"] svg {
+  color: rgba(230, 237, 247, 0.6);
+}
+
+.admin-mdx .admin-mdx-content .cm-editor {
+  background: transparent;
+  color: #e6edf7;
   font-family: var(--font-mono);
   font-size: 12.5px;
-  line-height: 1.7;
 }
 
-.admin-markdown-preview .codeblock pre code {
-  display: block;
-  min-width: 100%;
-  width: max-content;
-  padding: 0;
-  background: none;
-  font-size: 1em;
-}
-
-.admin-markdown-preview .codeblock .ln {
-  display: block;
-  padding-right: 14px;
-  counter-increment: ln;
-}
-
-.admin-markdown-preview .codeblock pre code {
-  counter-reset: ln;
-}
-
-.admin-markdown-preview .codeblock .ln::before {
-  content: counter(ln);
-  display: inline-block;
-  width: 34px;
-  margin-right: 10px;
-  padding-right: 8px;
+.admin-mdx .admin-mdx-content .cm-gutters {
   border-right: 1px solid rgba(255, 255, 255, 0.08);
-  text-align: right;
+  background: transparent;
   color: rgba(230, 237, 247, 0.35);
-  user-select: none;
 }
 
-.admin-markdown-preview .codeblock :is(.k, .kc, .kd, .kn, .kp, .kr, .kt, .ow) {
-  color: #93c5fd;
+.admin-mdx .admin-mdx-content .cm-activeLine,
+.admin-mdx .admin-mdx-content .cm-activeLineGutter {
+  background: rgba(255, 255, 255, 0.04);
 }
 
-.admin-markdown-preview .codeblock :is(.s, .s1, .s2, .sd, .se, .sh, .si, .sx, .sr, .sa) {
-  color: #fcd34d;
+.admin-mdx .admin-mdx-content .cm-content {
+  caret-color: #e6edf7;
 }
 
-.admin-markdown-preview .codeblock :is(.c, .c1, .cm, .cs, .cp, .ch) {
-  color: #7c8aa5;
+.admin-mdx .admin-mdx-content .cm-focused {
+  outline: none;
 }
 
-.admin-markdown-preview .codeblock :is(.m, .mi, .mf, .mh, .mo, .nb, .bp) {
-  color: #6ee7b7;
+.admin-mdx .admin-mdx-content .cm-selectionBackground,
+.admin-mdx .admin-mdx-content .cm-editor ::selection {
+  background: rgba(96, 165, 250, 0.3) !important;
 }
 
-.admin-markdown-preview .codeblock :is(.nf, .nc, .nn, .nt, .nd, .fm) {
-  color: #c4b5fd;
-  font-weight: 600;
+/* Source and diff views */
+.admin-mdx .mdxeditor-diff-source-wrapper [class*="_markdownParseError_"] {
+  display: none;
+}
+
+.admin-mdx .mdxeditor-source-editor,
+.admin-mdx .mdxeditor-diff-editor {
+  min-height: 460px;
+  padding: 12px 16px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.admin-mdx .mdxeditor-source-editor .cm-editor,
+.admin-mdx .mdxeditor-diff-editor .cm-editor {
+  font-family: var(--font-mono);
+}
+
+.admin-mdx .mdxeditor-diff-source-wrapper {
+  min-height: 460px;
 }
 
 /* ── Clawd crab (all public themes) ─────────────────────────── */

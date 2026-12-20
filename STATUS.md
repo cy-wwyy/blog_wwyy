@@ -1,26 +1,29 @@
 # 项目状态与交接说明
 
-> 更新时间：2026-12-20。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+> 更新时间：2026-12-20（编辑器打磨交接版）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
 
-## 交接快照（下一窗口：打磨细节）
+## 交接快照（下一窗口：编辑器迁移验证收尾 + 其余打磨）
 
-- 当前阶段：功能已全部实现并提交；生产 Compose 栈（`http://localhost`）正在运行（`db` / `backend` / `frontend` / `proxy` 均 Up，镜像已是最新代码），宿主机 dev 服务当前未启动。后台管理员 `arya` / `123456`，当前前台主题 `flavor`。
+- **当前分支与提交**：工作分支 `polish/lexical-editor`（本地与 `origin/polish/lexical-editor` 已同步此前提交），`master` 仍停在 `059a017`。**本轮 MDXEditor 迁移改动尚未提交**（见 `git status`：前后端修改 + 新增 `frontend/src/components/admin/markdown-editor.tsx`，删除旧 `lexical-editor.tsx`/`lexical-nodes.tsx`）。
+- **编辑器方向已决策**：按用户要求**迁移到 MDXEditor 4.6.5 并卸载项目直接依赖的 Lexical 0.54 与 prismjs**，参照 MDXEditor demo 工具栏实现。详见下方「MDXEditor 编辑器迁移」。
+- **当前服务状态**：只有 `db` 容器运行中；`frontend/backend/proxy` 容器已停止；宿主机 dev 服务运行中（`uv run fastapi dev` 端口 8000、`npm run dev` 端口 3000，访问 `http://localhost:3000`，后台 `arya`/`123456`，当前前台主题 `flavor`）。生产镜像未包含本轮迁移，**按约定开发期不重建镜像、不做生产验证**，阶段结束再一次性重建。
+- **上传文件注意**：Docker 栈媒体文件在 `blog_wwyy_uploads` 卷（容器 `/data/uploads`），宿主机 dev 读取 `backend/uploads`，两者独立；本地 dev 期间上传的新图片只写入 `backend/uploads`，阶段结束启动 Compose 栈前必须同步回卷（见「开发流程」）。
 - **重要：开发库不要随意重跑 `seed_demo --reset`**。站点标题、作者名、描述等已在后台改为「微云」相关文案，头像/简介为空（前端用首字「微」回退）；重置会覆盖这些设置并重新生成演示内容。
-- 验收截图在 `.scratch/acceptance/`（68 张，已按当前「微云」身份 + 小螃蟹 + 新封面刷新），小螃蟹特写在 `.scratch/acceptance/crab/`；`.scratch/` 已加入 `.gitignore`，仅本地保留。
-- 如需热更新开发：按下方「开发流程」停 `frontend backend proxy` 容器，在宿主机起 `uv run fastapi dev` 与 `npm run dev`，访问 `http://localhost:3000`。
-- 下一窗口建议的打磨清单（按优先级）：
-  1. **残留的「述尔」占位身份**：`frontend/src/themes/harmony/HarmonyQuoteWidget.tsx` 每日一句作者写死为「述尔」；`backend/scripts/seed_demo.py` 的 SEO keywords、关于页正文、友链「述尔」（以及库里关于页/友链等演示内容）仍含「述尔」，应改为「微云」或改成从站点作者名读取。
-  2. **主题视觉细节**：对照参考站（are.ink / biibii.cn）逐页微调间距、字号、移动端与明暗色细节；检查无头像时的首字回退在 Flavor 顶栏/侧栏、Harmony 作者卡中的观感。
-  3. **小螃蟹**：举牌动作出现频率可适当提高（目前随机 3–6 个动作里加权出现）；移动端尺寸/触控反馈；与灯箱/搜索浮层/评论区弹层的层级；无落脚线页面的兜底位置。
-  4. **Lexical 编辑器**：表格目前是原始 Markdown 块（可加提示或可视化）、脚注/HTML 块编辑体验、自动保存草稿、预览与正文同步滚动。
+- **本轮验证**：后端 48 个 pytest 通过（新增 markdown 扩展语法测试）；前端 `npx tsc --noEmit`、`npm run lint`、`npm run build` 通过；Playwright 11 个 E2E 在 `http://localhost:3000` 通过；另用临时 Playwright 脚本验证了工具栏格式化、提示块、表格、媒体库插图、链接弹窗、保存/自动保存、本地草稿恢复、富文本/差异/源码模式、脚注解析失败提示与源码恢复，均无控制台错误（临时脚本未入库）。
+- **如需继续本地开发**：按下方「开发流程」启动宿主机 dev 服务即可；先检查端口 3000/8000 是否已有进程。
+- **打磨清单（按优先级）**：
+  1. **编辑器收尾**：按需补编辑器自动化测试（工具栏/保存/自动保存/模式切换）；脚注富文本暂不支持（解析失败有中文提示，需在源码模式编辑），可考虑写 MDXEditor 自定义原始块插件保留脚注；评估隐藏/保留 Frontmatter 与提示块文案；检查移动端工具栏与表格观感。
+  2. **残留的「述尔」占位身份**：`frontend/src/themes/harmony/HarmonyQuoteWidget.tsx` 每日一句作者写死为「述尔」；`backend/scripts/seed_demo.py` 的 SEO keywords、关于页正文、友链「述尔」（以及库里关于页/友链等演示内容）仍含「述尔」，应改为「微云」或改成从站点作者名读取。
+  3. **主题视觉细节**：对照参考站（are.ink / biibii.cn）逐页微调间距、字号、移动端与明暗色细节；检查无头像时的首字回退在 Flavor 顶栏/侧栏、Harmony 作者卡中的观感；检查新增提示块在本站两套主题中的观感。
+  4. **小螃蟹**：举牌动作出现频率可适当提高（目前随机 3–6 个动作里加权出现）；移动端尺寸/触控反馈；与灯箱/搜索浮层/评论区弹层的层级；无落脚线页面的兜底位置。
   5. **内容与占位替换**：演示文章/配图/友链头像均来自参考站占位，上线前替换；`/about` 与文章正文里的旧人设文案统一。
-  6. **上线准备**：`COOKIE_SECURE=true`、HTTPS、`SITE_BASE_URL`、备份、替换演示图片。
+  6. **上线准备**：`COOKIE_SECURE=true`、HTTPS、`SITE_BASE_URL`、备份、替换演示图片；阶段结束重建镜像并同步 `backend/uploads` 到卷。
 
 ## 项目概况
 
 - 单作者个人博客 `blog_wwyy`，中文界面。
-- 技术栈：FastAPI（Python 3.14，uv）+ Next.js 16 App Router（Node 24，npm，TypeScript，Tailwind 4，shadcn/ui on **Base UI**）+ PostgreSQL 18 + Caddy（proxy），四个容器由 Docker Compose 管理。
-- 代码仓库：`git@github.com:cy-wwyy/blog_wwyy.git`，分支 `master`。
+- 技术栈：FastAPI（Python 3.14，uv）+ Next.js 16 App Router（Node 24，npm，TypeScript，Tailwind 4，shadcn/ui on **Base UI**）+ PostgreSQL 18 + Caddy（proxy），四个容器由 Docker Compose 管理（镜像仅作交付/部署产物，不用于开发期热更新）。
+- 代码仓库：`git@github.com:cy-wwyy/blog_wwyy.git`；当前工作分支 `polish/lexical-editor`（已推送），`master` 尚未合并。
 - 认证：httpOnly Cookie `blog_session` + 数据库 sessions 表（SHA-256 token hash，argon2 密码哈希，`SameSite=Lax` + Origin 同源校验）；登录支持「30 天内免登录」。
 - 开发库管理员（本地 dev）：`arya` / `123456`，邮箱 `xxb9611@outlook.com`；由 `backend/scripts/create_admin.py` 创建。真实数据库密码等在未跟踪的 `.env` 中，不要在文档/提交里写任何凭据。
 - 前台与后台主题完全独立：后台固定 Ocean 主题（`[data-area="admin"]`），前台使用主题注册表（当前两套内置主题，见下）。
@@ -31,7 +34,7 @@
 - 后端/前端/Docker 骨架、4 服务 Compose、Caddy 路由（`/api*` → backend:8000，其余 → frontend:3000）、`.env.example`。
 - 前端：Next.js 16（cacheComponents、partialPrefetching、standalone output）、`proxy.ts` 未登录访问 `/admin*` 重定向 `/login`、`src/lib/auth-server.ts` 服务端校验当前用户。
 - 后端 `enforce_same_origin` 中间件（不安全方法校验 Origin 与 Host）；新增 `EXTRA_ALLOWED_ORIGINS`（默认空，生产不生效）：本地 dev 通过 Next 3000 端口 rewrite 访问后端时加入 `http://localhost:3000,http://127.0.0.1:3000`（已写入本地 `.env`，`.env.example` 有注释说明）。
-- 媒体文件存储：本地目录 `UPLOAD_DIR`（dev 默认 `backend/uploads`；Docker 为 `/data/uploads` 并挂载 `uploads` 卷），通过 `/api/v1/media/files/{storage_key}` 公开访问。
+- 媒体文件存储：本地目录 `UPLOAD_DIR`（宿主 dev 默认 `backend/uploads`；Docker 为 `/data/uploads` 并挂载 `uploads` 卷），通过 `/api/v1/media/files/{storage_key}` 公开访问。**注意两处存储不自动同步**（见「开发流程」）。
 
 ### 数据库（SQLModel + Alembic）
 - 既有表：`users`、`sessions`、`categories`（parent_id 树、sort_order）、`tags`、`media`、`posts`（status draft/published，visibility public/unlisted/private，password_hash，slug，summary，content，category_id，cover_media_id，published_at）、`post_tags`、`site_settings`（key + JSONB）、`notifications`。
@@ -75,9 +78,36 @@
 - 侧边栏新增：页面、评论、闪念、书影、友链。
 - `/admin` 概览：真实统计卡片（文章/待审评论/媒体/总阅读/分类标签/页面闪念）、最近文章、内容入口、快捷入口、最近通知。
 - `/admin/posts`：搜索（防抖）、状态/可见性/分类筛选、分页、行内发布/撤回/查看前台/编辑/删除（确认弹窗）。
-- `/admin/posts/new`、`/admin/posts/[id]`：标题、slug、**Lexical 编辑器**（Meta 开源；`@lexical/markdown` 双向转换 Markdown，自定义 `ImageNode` 与 `RawBlockNode` 保证图片与 Markdown 表格无损往返；工具栏含撤销/重做、正文/H2/H3/引用/代码块、加粗/斜体/下划线/删除线/行内代码、无序/有序/任务列表、链接 Dialog、插入图片（媒体库）、Markdown 快捷输入；编辑/分栏/预览三种视图，预览调用后端渲染接口）、发布设置（状态/可见性/置顶/分类/密码设置与清除）、封面临时选择/移除、标签多选与快速新建、摘要。
+- `/admin/posts/new`、`/admin/posts/[id]`：标题、slug、**MDXEditor 编辑器**（按 demo 工具栏：格式化/列表/段落样式/链接/媒体库图片/原生表格/分隔线/代码块/提示块/Frontmatter、富文本/差异/源码三模式、自动保存草稿、未保存提示等，详见下节；正文区直接全宽显示 MDXEditor，不再有旧的编辑/分栏/预览切换）、发布设置（状态/可见性/置顶/分类/密码设置与清除）、封面临时选择/移除、标签多选与快速新建、摘要。
 - `/admin/categories`（树形缩进、父分类/排序/上下级循环校验、删除保护）、`/admin/tags`（搜索、增删改）、`/admin/media`（多图上传、预览、复制地址、删除）、`/admin/comments`（状态筛选/计数、通过/拒绝/回复/删除）、`/admin/pages`（Markdown 编辑、发布开关）、`/admin/memos`、`/admin/shelf`（类型/状态/评分/日期/封面/短评）、`/admin/links`（头像媒体库选择、排序、启用开关）、`/admin/settings`（站点信息、SEO、头像/首页头图选择、首页推荐文章来源、社交链接）、`/admin/appearance`（两套主题卡片切换 + 预览）、`/admin/profile`（资料与修改密码）。
 - 通用组件：`ConfirmDialog`、`MediaPickerDialog`（上传/选择/分页）、`AdminPager`；Base UI toast 已挂载到 `Providers`。
+
+### MDXEditor 编辑器迁移（2026-12-20，分支 `polish/lexical-editor`，未提交）
+
+**依赖变更**
+- 移除项目直接依赖：`lexical`、12 个 `@lexical/*`（clipboard/code/code-prism/extension/headless/history/link/list/markdown/react/rich-text/selection/utils）与 `prismjs`。
+- 新增 `@mdxeditor/editor@^4.6.5`（自带单一 `lexical@0.48.0` 及其 `@lexical/*` 0.48 栈，npm 已 dedupe 到根 `node_modules`；**不要再直接安装 lexical 0.54，否则会因嵌套多副本触发 `GenericHTMLNode ... is not a constructor that subclasses LexicalNode` 运行时崩溃**），以及自定义 CodeMirror 主题所需的直接依赖 `@codemirror/language`、`@codemirror/state`、`@codemirror/view`、`@lezer/highlight`。`package-lock.json` 已更新。
+
+**前端实现（`frontend/src/components/admin/markdown-editor.tsx`，替换并删除旧 `lexical-editor.tsx`/`lexical-nodes.tsx`）**
+- `MarkdownEditor` 包装 MDXEditor，`post-editor-screen.tsx` 通过 `next/dynamic(..., { ssr: false })` 仅客户端加载（MDXEditor 不支持 SSR）；**移除了旧的编辑/分栏/预览切换与后端预览面板**（改由 MDXEditor 自带的富文本/差异/源码模式承担，`use-posts.ts` 的 `previewMarkdown` 与后台预览样式一并删除；后端 `/api/v1/posts/preview` 接口保留），沿用 `getMarkdown()` 句柄、300ms onChange 防抖、`onDirty`、保存/自动保存/本地草稿/离开确认逻辑（状态 `previewSource` 改名 `latestMarkdown`）。
+- 编辑器特性按 MDXEditor demo 工具栏实现：撤销/重做、加粗/斜体/下划线、行内代码、高亮、删除线、上标/下标、无序/有序/任务列表、段落样式下拉（正文/引用/标题 1–6）、链接弹窗、插入图片、表格（**原生 WYSIWYG 表格编辑**，增删行列/对齐/中文菜单）、分隔线、代码块、提示块（note/tip/danger/info/caution，进入提示块时下拉切换类型）、Frontmatter、右侧富文本/差异/源码三模式（`diffSourcePlugin`）；进入代码块时工具栏切换为代码语言下拉。
+- 图片按钮改为自定义组件：打开项目 `MediaPickerDialog` 选择媒体库图片或上传，经 `insertImage$` 插入（`{src, altText}`，不传尺寸避免输出 HTML `<img>`）；`imagePlugin` 的 `imageUploadHandler` 走 `POST /api/v1/media`，支持粘贴/拖拽上传；`disableImageResize: true`。
+- 代码语言列表沿用原 17 项（纯文本为空 key，保持无语言 fence 往返不变）；`codeMirrorPlugin` 通过 `codeMirrorExtensions` 注入 `Prec.highest` 的自定义深色 CodeMirror 主题与 HighlightStyle（配色对齐预览 Pygments token 颜色）。
+- 中文翻译通过 `translation` 传入（覆盖工具栏、段落样式、链接/图片弹窗、表格菜单、提示块、Frontmatter、代码语言等 key）；`toMarkdownOptions = { listItemIndent: "one", bullet: "-", rule: "-" }` 保留列表 `-` 与分隔线 `---` 风格；正文区单栏全宽显示编辑器。
+- 解析失败处理：`onError` 设置中文 `Alert`（隐藏 MDXEditor 自带英文错误条），说明可切换源码模式修复；`onChange` 收到 `initialMarkdownNormalize=true` 时只同步预览、不标记 dirty（避免打开旧文章即脏/自动保存）。
+- 样式（`globals.css`）：把 Ocean 管理后台配色映射到 MDXEditor 的 CSS 变量（`.admin-mdx-editor`，同时作用于挂到 body 的 `.mdxeditor-popup-container`），工具栏换行紧凑布局，正文排版对齐 `.admin-markdown-preview`，表格/图片/代码块/提示块/源码与差异视图样式；旧 `.admin-lexical` 样式已移除。
+
+**后端 Markdown 渲染（`backend/app/core/markdown.py`）**
+- 开启 `html: True`（放行 MDXEditor 输出的下划线/上下标等 HTML，仍由 nh3 白名单清洗；`ALLOWED_TAGS` 增加 `u`），新增 `==高亮==` 自定义 inline 规则渲染 `<mark>`，用 `container_plugin` 支持 `:::note|tip|info|danger|caution` 渲染 `<div class="admonition admonition-{type}">`，加入 `front_matter_plugin`（剥离文档顶部 frontmatter，不输出到正文）。
+- 管理后台预览与两套前台主题（`globals.css`、`flavor.css`、`harmony.css`）补充 `u/sup/sub/mark` 与 `.admonition` 样式。
+- 新增测试：扩展格式/提示块渲染、frontmatter 剥离；更新 HTML 清洗测试（`<script>` 被移除、`onerror` 被剥离、安全 raw `<img>` 保留）。共 **48 个 pytest 通过**；`uv run ruff check .`、`uv run ty check` 通过。
+
+**已知边界**
+- MDXEditor 富文本模式不支持 GFM 脚注（`[^1]` 会触发 `linkReference` 解析错误）；原 Markdown 不会丢失，可通过「源码」模式编辑修复，或用自定义 visitor/原始块插件扩展（尚未实现）。
+- Markdown 往返会被 MDXEditor/mdast 规范化：表格列宽补空格、自动链接转显式链接、HTML 属性重排等；`-` 列表与 `---` 分隔线已通过 `toMarkdownOptions` 保留。开发库 16 篇旧文章在默认配置下 14 篇字节一致，2 篇仅等价格式变化。
+- 工具栏/弹窗为 MDXEditor 自带 Radix UI + CSS modules（已按 Ocean 配色与中文翻译适配），与项目 Base UI/shadcn 约定存在偏离（用户已确认按 demo 迁移）。
+- 包体增大：完整插件集估算约 972KB gzip（iife，含 React/CodeMirror 语言数据），旧 Lexical 编辑器约 314KB gzip；`@mdxeditor/editor/style.css` 引入约 10.6KB gzip 及 `:root` Radix 色板变量。
+- 编辑器仍无仓库内自动化测试；`npm run build` 与 E2E 已通过。
 
 ### 演示数据与验收
 - 种子脚本：`backend/scripts/seed_demo.py`（**仅开发用**）。会重置内容表并创建：管理员 `arya`/`123456`（显示名「微云」）、站点设置（主题 flavor、站点标题「微云」、头图、推荐文章 `indie-blog-is-not-dead`；头像/简介为空使用首字回退）、8 分类、56 标签（全部挂到文章）、12 篇已发布 + 草稿/不列出/私密/密码(`123456`) 测试文章、关于页、6 条闪念、6 条书影、6 条友链、评论（已通过/待审/回复/作者回复/点赞）、点赞与通知。占位图片在 `backend/scripts/seed_assets/`（取自参考站 CDN，仅用于本地视觉验收，上线前应替换）；其中封面 `clawd-crab.webp` 的举牌文字已改为「微云」。
@@ -85,18 +115,22 @@
 - 验收截图：`.scratch/acceptance/`（68 张 PNG，桌面 1440 / 移动 390，Flavor 深/浅、HarmonyHues 浅/深，全部前台页面 + 全部后台页面 + 编辑器；由生产 Compose 栈 `http://localhost` 截取）。小螃蟹截图在 `.scratch/acceptance/crab/`（两套主题首页小螃蟹 + 举牌「微云」特写）。
 
 ### 测试与工具
-- 后端：`cd backend && uv run pytest`，共 **46 个测试通过**（新增 `tests/test_markdown.py`、`tests/api/test_content.py`，覆盖分类/标签/文章生命周期与可见性/密码/点赞/评论审核回复点赞/页面/闪念/书影/友链/设置/搜索归档/媒体上传/资料改密/概览/feed/sitemap；`tests/test_origin.py` 新增 extra origin 测试）。`uv run ruff check .` 与 `uv run ty check` 通过。
-- 前端：`npx tsc --noEmit`、`npm run lint`、`npm run build` 通过；Playwright E2E 共 **11 个通过**（`e2e/admin.spec.ts` 已更新文章页断言，`login.spec.ts`、`notifications.spec.ts`）；已在 Docker 栈 `http://localhost` 跑通。
+- 后端：`cd backend && uv run pytest`，共 **48 个测试通过**（2026-12-20 迁移 MDXEditor 后跑过；覆盖分类/标签/文章生命周期与可见性/密码/点赞/评论审核回复点赞/页面/闪念/书影/友链/设置/搜索归档/媒体上传/资料改密/概览/feed/sitemap/markdown 扩展语法）。`uv run ruff check .` 与 `uv run ty check` 通过。
+- 前端：`npx tsc --noEmit`、`npm run lint`、本地 `npm run build` 通过；Playwright E2E 共 **11 个通过**（`e2e/admin.spec.ts`、`login.spec.ts`、`notifications.spec.ts`），2026-12-20 迁移后在本地 dev `http://localhost:3000` 跑过；**尚未做生产镜像重建/Compose 栈验证（按新流程留到阶段结束）**；仓库内尚无编辑器相关自动化测试。
 - 类型生成：后端运行后 `cd frontend && npm run generate-api`。
 - 已安装项目级 skills：`.claude/skills/fastapi`、`.claude/skills/shadcn`、`.claude/skills/frontend-design`，`skills-lock.json` 已跟踪。
 
-## 开发流程（用户已确认）
+## 开发流程（2026-12-20 用户再次确认）
 
-- **阶段内不重建镜像，用宿主机热更新开发**：
-  1. 保留 db 容器，停掉业务容器：`sg docker -c "docker compose stop frontend backend proxy"`（db 端口 `127.0.0.1:5432` 已映射到宿主机）。
-  2. 后端：`cd backend && uv run fastapi dev`（8000，热重载）；前端：`cd frontend && npm run dev`（3000，`/api` rewrite 到 `localhost:8000`）；访问 `http://localhost:3000`。需要迁移时 `uv run alembic upgrade head`。登录等不安全方法已通过 `.env` 的 `EXTRA_ALLOWED_ORIGINS` 放行 3000 源。
+- **Docker 镜像是交付/部署产物，不是开发期热更新机制。开发期不重建镜像、不做容器/生产验证。**
+  1. 保留 `db` 容器（`127.0.0.1:5432`），停掉业务容器：`sg docker -c "docker compose stop frontend backend proxy"`。
+  2. 宿主机起后端 `cd backend && uv run fastapi dev`（8000，热重载）与前端 `cd frontend && npm run dev`（3000，`/api` rewrite 到 `localhost:8000`）；访问 `http://localhost:3000`。需要迁移时 `uv run alembic upgrade head`。后端 `.env` 的 `EXTRA_ALLOWED_ORIGINS` 已放行 3000 源。验证可用本地 Playwright 脚本/`PLAYWRIGHT_BASE_URL=http://localhost:3000`。
   3. 需要 API 类型更新时运行 `npm run generate-api`。
-- **阶段结束再重建（只重建改动的服务）**：`sg docker -c "docker compose up -d --build --wait backend"` / `frontend`（或一起），然后跑后端 pytest 与前端 E2E（E2E 走 Caddy `http://localhost`，依赖已构建镜像）。
+- **上传目录同步**：本地 dev 读写 `backend/uploads`；Compose 栈读 Docker 卷 `blog_wwyy_uploads`。阶段结束启动栈前，把新上传同步到卷：
+  `sg docker -c 'docker run --rm -v /home/arya/code/blog_wwyy/backend/uploads:/from:ro -v blog_wwyy_uploads:/to node:24-alpine sh -c "cp -av /from/* /to/"'`
+  （反向同步卷→本地同理；BusyBox `cp` 需用 `/from/*` 而非 `/from/.`）。
+- **阶段结束才一次性重建/验证**：只重建改动的服务，例如 `sg docker -c "docker compose --progress=plain build frontend"`（**不要接 `tail`、不要隐藏日志**，日志可重定向到文件查看；vfs 下约 3–6 分钟）；再 `docker compose up -d --wait` 恢复整套栈，运行后端 pytest、前端 E2E（走 Caddy `http://localhost`）和生产冒烟，最后才更新验收截图。
+- **若发现用户指令不符合最佳实践/项目约定**：先说明顾虑和建议，与用户确认一次再执行，不盲目照做（已写入 `CLAUDE.md`）。
 
 ## 本机环境注意
 
@@ -104,6 +138,9 @@
 - Docker CLI 的 compose/buildx 插件位于 `~/.docker/cli-plugins`（系统包缺失，手动安装）。
 - `compose.yml` 中 backend/frontend 保留 `build.network: host`：此虚拟机有本地 DNS 代理会拦截容器内 DNS，导致构建无法解析域名；云服务器上无害。
 - `compose.override.yml` 将 db(5432) 和 backend(8000) 仅发布到 `127.0.0.1`。
+- **Docker 存储驱动是 `vfs`**（根文件系统是 overlay，无法用 overlay2）：每层都是整目录复制。`frontend/node_modules` 约 4.4 万文件/702MB，`cp -a` 本机需 ~85s（顺序写带宽正常，瓶颈是小文件元数据），vfs 构建常需 3–6 分钟，清理缓存也慢；**开发期严格不重建镜像**。2026-12-20 已清理裸缓存与悬空镜像（Build Cache 0，Images 8 共 1.055GB，约释放 9.7GB）。若日后必须构建：用 `--progress=plain` 并把输出写文件/显示出来；给足时间；杀掉客户端后 BuildKit 可能仍在服务端跑完当前步骤，不要误判又启动并发构建。
+- 宿主机 dev 服务当前可能已在运行（8000/3000）；新会话先检查端口占用再启动。
+- Next dev 首次点击未访问过的路由会现场编译（左下角出现 Next 的「N」开发指示器并有加载动画），编译后会变快；这是开发模式正常行为，生产构建不会出现，用户已确认不隐藏指示器。
 - 不要提交：`.env`、`reference/`、`docs/agents/`、`.vscode/`、`.venv/`、`node_modules/`、`.next/`、`test-results/`；`backend/uploads/` 已加入 `.gitignore`。
 - 不要在本仓库或日志中保存任何线上/Halo 凭据。
 
@@ -114,12 +151,12 @@
 - 组件基座是 **Base UI**：用 `render` 属性（不是 `asChild`），toast 用 Base UI `toast.add()`；`Select` 若未给 `items` prop，`SelectValue` 需显式写中文子节点，否则显示原始 value。
 - shadcn 规则：语义化颜色 token、`gap-*` 代替 `space-y-*`、`size-*`、表单用 `FieldGroup`/`Field`、`data-invalid`/`aria-invalid`、按钮内图标加 `data-icon`、Dialog/Sheet/Drawer 必须有 Title。
 - 后台固定 Ocean 主题（`[data-area="admin"]` tokens + `.admin-*` 工具类）；前台主题 CSS 全部限定在 `.theme-flavor` / `.theme-harmony` 下，互不影响。
-- 文章正文存 Markdown，后端用 markdown-it-py + mdit-py-plugins + nh3 渲染；后台编辑器使用 Lexical（Markdown 往返，表格以原始 Markdown 块保留，图片用自定义节点）。
+- 文章正文存 Markdown，后端用 markdown-it-py + mdit-py-plugins + nh3 渲染（开启 `html: True` 并配合 nh3 白名单，支持 `==高亮==`、下划线/上下标 HTML、`:::note` 等提示块与 frontmatter 剥离）；后台编辑器使用 MDXEditor 4.6.5（客户端动态加载，WYSIWYG 表格、CodeMirror 深色代码块、提示块/Frontmatter、富文本/差异/源码三模式），不要再引入直接 `lexical` 0.54 依赖。
 - 单一事实来源：领域术语见 `GLOSSARY.md`，长期约定见 `CLAUDE.md`。
 
 ## 后续路线（建议）
 
-- 近期打磨项见文首「交接快照」中的打磨清单。
+- 近期：MDXEditor 迁移改动收尾与提交（补编辑器自动化测试、脚注插件/移动端观感、隐藏或规范 Frontmatter 等）；其余打磨项见文首清单；阶段结束重建镜像并同步上传目录。
 - 中期增强：文章目录（TOC）、站内统计（PV/UV）、评论邮件/更多反垃圾、更多内置主题；为管理后台主要 CRUD 与前台主题切换补充 E2E。
 
 ## 已知事项 / 踩坑记录
@@ -128,8 +165,10 @@
 - Next 16 的路由 Activity 会在 DOM 中保留上一路由（隐藏），E2E 用宽松选择器可能匹配多个元素；定位列表/页面元素时需限定到当前可见容器（参考 `e2e/notifications.spec.ts` 中 `listCard` 的写法）。
 - Base UI `Button` 配合 `render={<Link />} nativeButton={false}` 渲染出的 `<a>` 带 `role="button"`，E2E 中按 `button` 角色定位；概览页快捷入口因此避免使用以「通知」开头的按钮文案，以免与顶栏通知铃铛的 `/^通知/` 选择器冲突。
 - 日期显示统一用 `frontend/src/lib/format.ts`（固定 `Asia/Shanghai`），不要在组件里直接用 `new Date(...).getDate()` 等本地时区方法，否则 SSR 与客户端水合会不一致。
-- React 19 ESLint 规则 `react-hooks/set-state-in-effect` 禁止在 effect 中同步 setState：路由变化重置菜单用 render 期间比较 `prevPathname` 的派生状态写法；DOM 测量/读取 localStorage 放进 `requestAnimationFrame`；SearchOverlay 通过 `key` 重挂载重置状态。
-- Lexical 编辑器首次挂载时父组件状态可能尚未从接口数据初始化，编辑页用 `ready` 状态确保数据回填后才挂载 `LexicalEditor`；Markdown 表格不走 Lexical 表格节点，而是预处理成占位符后替换为 `RawBlockNode`，导出时仍为原 Markdown。
-- E2E 登录会写入开发库通知数据；`e2e/notifications.spec.ts` 开头会先 `read-all` 清理未读再构造确定性数据。开发库中可能累积历史 sessions/notifications，属正常测试残留；跑截图前可用 seed 脚本重置。
+- React 19 ESLint 规则 `react-hooks/set-state-in-effect` 禁止在 effect 中同步 setState：路由变化重置菜单用 render 期间比较 `prevPathname` 的派生状态写法；DOM 测量/读取 localStorage 放进 `requestAnimationFrame`（新建文章本地草稿恢复即用此写法）；SearchOverlay 通过 `key` 重挂载重置状态。
+- 编辑页 `ready` 状态确保数据回填/本地草稿恢复完成后才挂载 `MarkdownEditor`（MDXEditor `markdown` prop 仅在挂载时读取）；自动保存/保存后的基线快照 `formSnapshotOf` 对象 key 顺序必须与当前表单快照一致，否则会误判永远 dirty 而循环自动保存；`handleChange` 收到 `initialMarkdownNormalize=true` 只同步预览、不标记 dirty。
+- E2E 登录会写入开发库通知数据；`e2e/notifications.spec.ts` 开头会先 `read-all` 清理未读再构造确定性数据。开发库中可能累积历史 sessions/notifications，属正常测试残留；跑截图前可用 seed 脚本重置（但会覆盖后台已改文案）。
 - 小螃蟹依赖页面横向边线落脚，扫描时排除 `hr` 与接近页面底色的边框，并排除 fixed/sticky 顶部容器；新增主题需要保证有可用的横向分割线或卡片/图片底边，且主题 CSS 作用域与 `.clawd-crab-root` 的 z-index 层级协调（小螃蟹在正文之上、弹窗/灯箱之下）。
 - 开发库/后台演示数据来自 seed 脚本，主题当前为 `flavor`；站点标题/作者名/描述已在后台改为「微云」相关文案，非必要不要重跑 `seed_demo --reset`。
+- **MDXEditor 迁移注意**：不要重新安装 `lexical`/`@lexical/*` 0.54 直接依赖（会与 MDXEditor 的 0.48 栈产生多副本并在运行时抛 `GenericHTMLNode ... is not a constructor`）；MDXEditor 必须通过 `next/dynamic` 的 `ssr: false` 在客户端加载且插件在客户端初始化；`onChange(markdown, initialMarkdownNormalize)` 在挂载时可能因规范化触发一次，必须忽略其 dirty 标记；`getMarkdown()` 在源码/差异模式返回源码值；脚注在富文本模式触发 `linkReference` 解析错误，保留原文并提示切换源码模式；代码块语言 key 为 CodeMirror 别名（`javascript`/`typescript`/`cpp` 等，空串为纯文本）；MDXEditor 把 tooltip/菜单挂到 body 下的 `.mdxeditor-popup-container`（自带 `z-index: 2`），会低于管理后台 `sidebar-wrapper` 的 `z-index: 10` 而显示在编辑器卡片下面，已在 `globals.css` 将 `.mdxeditor-popup-container.admin-mdx-editor` 提到 `z-index: 40`（高于后台内容、低于 shadcn Dialog/Toast 的 50）。
+- Docker 媒体卷 `blog_wwyy_uploads` 与本地 `backend/uploads` 分离，切换 dev/容器模式前务必同步（见「开发流程」）；当前 `backend/uploads` 174 个文件（含卷内 40 个），DB 20 条 media 全部可访问。

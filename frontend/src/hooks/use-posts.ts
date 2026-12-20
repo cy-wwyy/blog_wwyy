@@ -113,13 +113,6 @@ export function useDeletePost() {
   });
 }
 
-export async function previewMarkdown(content: string): Promise<string> {
-  const result = await api.POST("/api/v1/posts/preview", {
-    body: { content },
-  });
-  return ensureOk(result.response, result.data, result.error, "预览渲染失败").html;
-}
-
 export function useSetPostStatus() {
   const queryClient = useQueryClient();
   return useMutation({
