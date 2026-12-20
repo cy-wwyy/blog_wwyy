@@ -4,6 +4,7 @@
 
 import {
   ArrowLeftIcon,
+  CheckIcon,
   Columns2Icon,
   EyeIcon,
   ImageIcon,
@@ -16,9 +17,12 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { LexicalEditor } from "@/components/admin/lexical-editor";
+import {
+  LexicalEditor,
+  type LexicalEditorHandle,
+} from "@/components/admin/lexical-editor";
 import { MediaPickerDialog } from "@/components/admin/media-picker-dialog";
 import { AdminPageHeader } from "@/components/admin/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -65,6 +69,54 @@ import {
 import { cn } from "@/lib/utils";
 
 type ViewMode = "edit" | "split" | "preview";
+type PostStatus = "draft" | "published";
+type PostVisibility = "public" | "unlisted" | "private";
+
+const NEW_DRAFT_STORAGE_KEY = "blog-wwyy:new-post-draft";
+const AUTOSAVE_DELAY = 2000;
+const DRAFT_BACKUP_DELAY = 800;
+const PREVIEW_DELAY = 250;
+
+interface FormSnapshotFields {
+  title: string;
+  slug: string;
+  summary: string;
+  status: PostStatus;
+  visibility: PostVisibility;
+  isPinned: boolean;
+  categoryId: string;
+  tagIds: string[];
+  coverId: string | null;
+}
+
+interface NewDraftBackup extends Omit<FormSnapshotFields, "coverId"> {
+  content: string;
+}
+
+function formSnapshotOf(fields: FormSnapshotFields): string {
+  return JSON.stringify(fields);
+}
+
+const EMPTY_FORM_SNAPSHOT = formSnapshotOf({
+  title: "",
+  slug: "",
+  summary: "",
+  status: "draft",
+  visibility: "public",
+  isPinned: false,
+  categoryId: "none",
+  tagIds: [],
+  coverId: null,
+});
+
+function formatSavedTime(date: Date): string {
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+}
 
 function flattenCategoryOptions(categories: CategoryAdmin[]) {
   const map = new Map(categories.map((item) => [item.id, item]));
@@ -97,15 +149,24 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   const createPost = useCreatePost();
   const updatePost = useUpdatePost(postId ?? "");
   const createTag = useCreateTag();
+  const updatePostAsync = updatePost.mutateAsync;
 
   const initialized = useRef(false);
-  const [ready, setReady] = useState(!isEditing);
+  const editorRef = useRef<LexicalEditorHandle>(null);
+  const contentVersionRef = useRef(0);
+  const autosaveInFlightRef = useRef(false);
+
+  const [ready, setReady] = useState(false);
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [summary, setSummary] = useState("");
-  const [content, setContent] = useState("");
-  const [status, setStatus] = useState<"draft" | "published">("draft");
-  const [visibility, setVisibility] = useState<"public" | "unlisted" | "private">("public");
+  const [initialContent, setInitialContent] = useState("");
+  const [previewSource, setPreviewSource] = useState("");
+  const [contentDirty, setContentDirty] = useState(false);
+  const [savedSnapshot, setSavedSnapshot] = useState(EMPTY_FORM_SNAPSHOT);
+  const [savedStatus, setSavedStatus] = useState<PostStatus>("draft");
+  const [status, setStatus] = useState<PostStatus>("draft");
+  const [visibility, setVisibility] = useState<PostVisibility>("public");
   const [isPinned, setIsPinned] = useState(false);
   const [categoryId, setCategoryId] = useState("none");
   const [tagIds, setTagIds] = useState<string[]>([]);
@@ -120,47 +181,130 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   const [previewHtml, setPreviewHtml] = useState("");
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
+  const [autosaving, setAutosaving] = useState(false);
 
+  // Load an existing post once.
   useEffect(() => {
     const data = postQuery.data;
     if (!data || initialized.current) return;
     initialized.current = true;
+    const nextStatus: PostStatus = data.status === "published" ? "published" : "draft";
+    const nextCategoryId = data.category_id ?? "none";
+    const nextTagIds = data.tags.map((tag) => tag.id);
+    const nextCoverId = data.cover_media_id ?? null;
+    const nextSummary = data.summary ?? "";
     setTitle(data.title);
     setSlug(data.slug);
-    setSummary(data.summary ?? "");
-    setContent(data.content);
-    setStatus(data.status === "published" ? "published" : "draft");
+    setSummary(nextSummary);
+    setInitialContent(data.content);
+    setPreviewSource(data.content);
+    setContentDirty(false);
+    setStatus(nextStatus);
+    setSavedStatus(nextStatus);
     setVisibility(data.visibility);
     setIsPinned(data.is_pinned);
-    setCategoryId(data.category_id ?? "none");
-    setTagIds(data.tags.map((tag) => tag.id));
-    setCoverId(data.cover_media_id ?? null);
+    setCategoryId(nextCategoryId);
+    setTagIds(nextTagIds);
+    setCoverId(nextCoverId);
     setCoverUrl(data.cover_url ?? null);
     setHasPassword(data.has_password);
+    setSavedSnapshot(
+      formSnapshotOf({
+        title: data.title,
+        slug: data.slug,
+        summary: nextSummary,
+        status: nextStatus,
+        visibility: data.visibility,
+        isPinned: data.is_pinned,
+        categoryId: nextCategoryId,
+        tagIds: nextTagIds,
+        coverId: nextCoverId,
+      })
+    );
     setReady(true);
   }, [postQuery.data]);
 
+  // For a new post, restore an unsaved local draft (if any) before mounting
+  // the editor, so the editor is seeded with the restored Markdown.
+  useEffect(() => {
+    if (isEditing) return;
+    const frame = window.requestAnimationFrame(() => {
+      try {
+        const raw = window.localStorage.getItem(NEW_DRAFT_STORAGE_KEY);
+        if (raw) {
+          const draft = JSON.parse(raw) as Partial<NewDraftBackup>;
+          const draftTitle = typeof draft.title === "string" ? draft.title : "";
+          const draftContent =
+            typeof draft.content === "string" ? draft.content : "";
+          if (draftTitle || draftContent) {
+            const restoredStatus: PostStatus =
+              draft.status === "published" ? "published" : "draft";
+            const restoredVisibility: PostVisibility =
+              draft.visibility === "unlisted" || draft.visibility === "private"
+                ? draft.visibility
+                : "public";
+            setTitle(draftTitle);
+            setSlug(typeof draft.slug === "string" ? draft.slug : "");
+            setSummary(typeof draft.summary === "string" ? draft.summary : "");
+            setStatus(restoredStatus);
+            setVisibility(restoredVisibility);
+            setIsPinned(Boolean(draft.isPinned));
+            setCategoryId(
+              typeof draft.categoryId === "string" ? draft.categoryId : "none"
+            );
+            setTagIds(
+              Array.isArray(draft.tagIds)
+                ? draft.tagIds.filter(
+                    (id): id is string => typeof id === "string"
+                  )
+                : []
+            );
+            setInitialContent(draftContent);
+            setPreviewSource(draftContent);
+            setContentDirty(Boolean(draftContent));
+            toast.add({
+              title: "已恢复上次未保存的草稿",
+              description: "保存成功后会自动清除本地备份。",
+              type: "info",
+            });
+          }
+        }
+      } catch {
+        // Ignore unreadable or unavailable localStorage.
+      }
+      setReady(true);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isEditing]);
+
   useEffect(() => {
     if (viewMode === "edit") return;
+    let cancelled = false;
     const timer = window.setTimeout(async () => {
-      if (!content.trim()) {
+      if (!previewSource.trim()) {
         setPreviewHtml("");
         setPreviewError(null);
         return;
       }
       setPreviewLoading(true);
       try {
-        const html = await previewMarkdown(content);
+        const html = await previewMarkdown(previewSource);
+        if (cancelled) return;
         setPreviewHtml(html);
         setPreviewError(null);
       } catch (error) {
+        if (cancelled) return;
         setPreviewError((error as Error).message);
       } finally {
-        setPreviewLoading(false);
+        if (!cancelled) setPreviewLoading(false);
       }
-    }, 450);
-    return () => window.clearTimeout(timer);
-  }, [content, viewMode]);
+    }, PREVIEW_DELAY);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [previewSource, viewMode]);
 
   const categoryOptions = useMemo(
     () => flattenCategoryOptions(categoriesQuery.data ?? []),
@@ -168,7 +312,181 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   );
   const tags = tagsQuery.data ?? [];
 
+  const formSnapshot = useMemo(
+    () =>
+      formSnapshotOf({
+        title,
+        slug,
+        summary,
+        status,
+        visibility,
+        isPinned,
+        categoryId,
+        tagIds,
+        coverId,
+      }),
+    [title, slug, summary, status, visibility, isPinned, categoryId, tagIds, coverId]
+  );
+  const isDirty = ready && (contentDirty || formSnapshot !== savedSnapshot);
+
   const saving = createPost.isPending || updatePost.isPending;
+
+  const handleEditorChange = useCallback((markdown: string) => {
+    setPreviewSource(markdown);
+  }, []);
+
+  const handleEditorDirty = useCallback(() => {
+    contentVersionRef.current += 1;
+    setContentDirty(true);
+  }, []);
+
+  // Warn before closing or reloading the tab with unsaved edits.
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isDirty]);
+
+  // Back up unsaved new posts to localStorage so a refresh does not lose them.
+  useEffect(() => {
+    if (isEditing || !ready) return;
+    const hasDraft = Boolean(
+      title.trim() ||
+        slug.trim() ||
+        summary.trim() ||
+        previewSource.trim() ||
+        tagIds.length > 0 ||
+        coverId ||
+        categoryId !== "none"
+    );
+    if (!hasDraft) {
+      try {
+        window.localStorage.removeItem(NEW_DRAFT_STORAGE_KEY);
+      } catch {
+        // Ignore unavailable localStorage.
+      }
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      try {
+        const backup: NewDraftBackup = {
+          title,
+          slug,
+          summary,
+          content: editorRef.current?.getMarkdown() ?? previewSource,
+          status,
+          visibility,
+          isPinned,
+          categoryId,
+          tagIds,
+        };
+        window.localStorage.setItem(
+          NEW_DRAFT_STORAGE_KEY,
+          JSON.stringify(backup)
+        );
+      } catch {
+        // Ignore quota/storage errors.
+      }
+    }, DRAFT_BACKUP_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [
+    isEditing,
+    ready,
+    title,
+    slug,
+    summary,
+    previewSource,
+    status,
+    visibility,
+    isPinned,
+    categoryId,
+    tagIds,
+    coverId,
+  ]);
+
+  // Auto-save existing draft posts after edits settle. Published posts are
+  // never auto-saved so live content only changes on an explicit save.
+  useEffect(() => {
+    if (!isEditing || !postId || !ready) return;
+    if (status !== "draft" || savedStatus !== "draft") return;
+    if (!isDirty || !title.trim()) return;
+    if (saving || autosaving) return;
+    const timer = window.setTimeout(() => {
+      if (autosaveInFlightRef.current) return;
+      autosaveInFlightRef.current = true;
+      setAutosaving(true);
+      const markdown = editorRef.current?.getMarkdown() ?? previewSource;
+      const versionAtSave = contentVersionRef.current;
+      const payload: PostUpdate = {
+        title: title.trim(),
+        slug: slug.trim() ? slug.trim() : undefined,
+        summary: summary.trim() || null,
+        content: markdown,
+        status: "draft",
+        visibility,
+        is_pinned: isPinned,
+        category_id: categoryId === "none" ? null : categoryId,
+        tag_ids: tagIds,
+        cover_media_id: coverId,
+      };
+      void updatePostAsync(payload)
+        .then((updated) => {
+          setSlug(updated.slug);
+          setSavedSnapshot(
+            formSnapshotOf({
+              title,
+              slug: updated.slug,
+              summary,
+              status: "draft",
+              visibility,
+              isPinned,
+              categoryId,
+              tagIds,
+              coverId,
+            })
+          );
+          if (contentVersionRef.current === versionAtSave) {
+            setContentDirty(false);
+          }
+          setLastSavedAt(new Date());
+        })
+        .catch((error: Error) => {
+          toast.add({
+            title: "自动保存失败",
+            description: error.message,
+            type: "error",
+          });
+        })
+        .finally(() => {
+          autosaveInFlightRef.current = false;
+          setAutosaving(false);
+        });
+    }, AUTOSAVE_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [
+    isEditing,
+    postId,
+    ready,
+    status,
+    savedStatus,
+    isDirty,
+    title,
+    slug,
+    summary,
+    visibility,
+    isPinned,
+    categoryId,
+    tagIds,
+    coverId,
+    previewSource,
+    saving,
+    autosaving,
+    updatePostAsync,
+  ]);
 
   function toggleTag(id: string) {
     setTagIds((current) =>
@@ -189,17 +507,20 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     }
   }
 
-  async function save(nextStatus?: "draft" | "published") {
+  async function save(nextStatus?: PostStatus) {
     if (!title.trim()) {
       toast.add({ title: "请先填写文章标题", type: "error" });
       return;
     }
     const targetStatus = nextStatus ?? status;
+    const markdown = editorRef.current?.getMarkdown() ?? previewSource;
+    const versionAtSave = contentVersionRef.current;
+    const trimmedTitle = title.trim();
     const base = {
-      title: title.trim(),
+      title: trimmedTitle,
       slug: slug.trim() ? slug.trim() : undefined,
       summary: summary.trim() || null,
-      content,
+      content: markdown,
       status: targetStatus,
       visibility,
       is_pinned: isPinned,
@@ -216,11 +537,32 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
       if (isEditing && postId) {
         const payload: PostUpdate = { ...base, ...passwordField };
         const updated = await updatePost.mutateAsync(payload);
-        setStatus(updated.status === "published" ? "published" : "draft");
+        const updatedStatus: PostStatus =
+          updated.status === "published" ? "published" : "draft";
+        setStatus(updatedStatus);
+        setSavedStatus(updatedStatus);
         setSlug(updated.slug);
         setHasPassword(updated.has_password);
         setPassword("");
         setRemovePassword(false);
+        setPreviewSource(markdown);
+        setSavedSnapshot(
+          formSnapshotOf({
+            title,
+            slug: updated.slug,
+            summary,
+            status: updatedStatus,
+            visibility,
+            isPinned,
+            categoryId,
+            tagIds,
+            coverId,
+          })
+        );
+        if (contentVersionRef.current === versionAtSave) {
+          setContentDirty(false);
+        }
+        setLastSavedAt(new Date());
         toast.add({ title: "文章已保存", description: updated.title, type: "success" });
       } else {
         const payload: PostCreate = {
@@ -229,6 +571,11 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
           ...passwordField,
         };
         const created = await createPost.mutateAsync(payload);
+        try {
+          window.localStorage.removeItem(NEW_DRAFT_STORAGE_KEY);
+        } catch {
+          // Ignore unavailable localStorage.
+        }
         toast.add({
           title: targetStatus === "published" ? "文章已发布" : "草稿已保存",
           description: created.title,
@@ -265,10 +612,13 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     );
   }
 
-  if (isEditing && !ready) {
+  if (!ready) {
     return (
       <>
-        <AdminPageHeader title="编辑文章" description="加载中…" />
+        <AdminPageHeader
+          title={isEditing ? "编辑文章" : "新建文章"}
+          description="加载中…"
+        />
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
           <Skeleton className="h-[520px] rounded-2xl" />
           <Skeleton className="h-[420px] rounded-2xl" />
@@ -291,6 +641,14 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
           variant="outline"
           render={<Link href="/admin/posts" />}
           nativeButton={false}
+          onClick={(event) => {
+            if (
+              isDirty &&
+              !window.confirm("有未保存的修改，确定离开当前编辑吗？")
+            ) {
+              event.preventDefault();
+            }
+          }}
         >
           <ArrowLeftIcon data-icon="inline-start" />
           返回列表
@@ -358,13 +716,20 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
                 viewMode === "split" && "lg:grid-cols-2"
               )}
             >
-              {viewMode !== "preview" ? (
+              <div
+                className={cn(
+                  "min-w-0",
+                  viewMode === "preview" && "hidden"
+                )}
+              >
                 <LexicalEditor
                   key={postId ?? "new"}
-                  value={content}
-                  onChange={setContent}
+                  ref={editorRef}
+                  value={initialContent}
+                  onChange={handleEditorChange}
+                  onDirty={handleEditorDirty}
                 />
-              ) : null}
+              </div>
               {viewMode !== "edit" ? (
                 <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-white/70">
                   <div className="flex items-center justify-between border-b border-border px-3 py-2 text-xs text-muted-foreground">
@@ -374,7 +739,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
                         <Spinner className="size-3" /> 渲染中…
                       </span>
                     ) : (
-                      <span>{content.length} 字符</span>
+                      <span>{previewSource.length} 字符</span>
                     )}
                   </div>
                   <div className="max-h-[560px] overflow-y-auto p-4">
@@ -404,7 +769,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
         <aside className="flex min-w-0 flex-col gap-4">
           <section className="admin-glass-card rounded-2xl p-4 sm:p-5">
             <h2 className="mb-3 text-[15px] font-semibold tracking-tight">发布设置</h2>
-            <div className="mb-4 flex flex-wrap gap-2">
+            <div className="mb-2 flex flex-wrap gap-2">
               <Button
                 variant="outline"
                 size="sm"
@@ -422,6 +787,37 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
                 {saving ? <Spinner data-icon="inline-start" /> : <SendIcon data-icon="inline-start" />}
                 {isEditing && status === "published" ? "保存并更新" : "发布文章"}
               </Button>
+            </div>
+            <div
+              className="mb-4 flex min-h-5 flex-wrap items-center gap-2 text-xs text-muted-foreground"
+              aria-live="polite"
+            >
+              {autosaving ? (
+                <span className="inline-flex items-center gap-1">
+                  <Spinner className="size-3" /> 正在自动保存…
+                </span>
+              ) : saving ? (
+                <span className="inline-flex items-center gap-1">
+                  <Spinner className="size-3" /> 保存中…
+                </span>
+              ) : isDirty ? (
+                <>
+                  <Badge variant="outline">未保存的修改</Badge>
+                  {lastSavedAt ? (
+                    <span>上次保存 {formatSavedTime(lastSavedAt)}</span>
+                  ) : null}
+                  {isEditing &&
+                  status === "draft" &&
+                  savedStatus === "draft" ? (
+                    <span>草稿将自动保存</span>
+                  ) : null}
+                </>
+              ) : lastSavedAt ? (
+                <span className="inline-flex items-center gap-1 text-primary">
+                  <CheckIcon className="size-3" /> 已保存{" "}
+                  {formatSavedTime(lastSavedAt)}
+                </span>
+              ) : null}
             </div>
             <Separator className="mb-4" />
             <FieldGroup className="gap-4">
