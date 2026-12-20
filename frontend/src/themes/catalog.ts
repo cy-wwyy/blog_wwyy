@@ -24,7 +24,7 @@ export const THEME_CATALOG: ThemeCatalogItem[] = [
     name: "HarmonyHues",
     tagline: "清爽卡片 · 蓝调点缀",
     description:
-      "浅灰底圆角卡片与柔和阴影：悬浮点阵导航、轮播头图、三栏卡片流、日期一言 / 热门排行 / 最新评论小组件。",
+      "浅灰底圆角卡片与柔和阴影：左侧导航栏、轮播头图、三栏卡片流、日期一言 / 热门排行 / 最新评论小组件。",
     defaultMode: "light",
     previewGradient: "linear-gradient(135deg, #f2f3f4 0%, #ffffff 55%, #165dff 100%)",
     features: ["浅色默认", "可切深色", "卡片流", "侧栏小组件"],

@@ -437,17 +437,33 @@ def test_archives_taxonomy_and_search(client: TestClient, db_session: Session) -
         tag_ids=[tag["id"]],
         content="讲述 asyncio 的基础。",
     )
+    _create_post(
+        client,
+        title="父分类直挂文章",
+        slug="parent-direct",
+        category_id=category["id"],
+        content="直接挂在父分类下。",
+    )
     _create_post(client, title="另一篇", slug="other", content="无关内容")
 
     categories = client.get("/api/v1/public/categories").json()
     by_slug = {item["slug"]: item for item in categories}
-    assert by_slug["tech"]["post_count"] == 1  # includes child categories
+    assert by_slug["tech"]["post_count"] == 2  # includes child categories
     assert by_slug["backend"]["post_count"] == 1
     assert by_slug["backend"]["latest_posts"][0]["slug"] == "async-python"
 
     category_posts = client.get("/api/v1/public/categories/tech").json()
-    assert category_posts["posts"]["total"] == 1
-    assert category_posts["posts"]["items"][0]["slug"] == "async-python"
+    assert category_posts["posts"]["total"] == 2
+    assert {item["slug"] for item in category_posts["posts"]["items"]} == {
+        "async-python",
+        "parent-direct",
+    }
+    child_posts = client.get("/api/v1/public/categories/backend").json()
+    assert child_posts["posts"]["total"] == 2
+    assert {item["slug"] for item in child_posts["posts"]["items"]} == {
+        "async-python",
+        "parent-direct",
+    }
 
     tags = client.get("/api/v1/public/tags").json()
     assert tags[0]["slug"] == "python" and tags[0]["post_count"] == 1
@@ -460,12 +476,12 @@ def test_archives_taxonomy_and_search(client: TestClient, db_session: Session) -
 
     archives = client.get("/api/v1/public/archives").json()
     assert len(archives) == 1
-    assert archives[0]["count"] == 2
+    assert archives[0]["count"] == 3
 
     listing = client.get(
         "/api/v1/public/posts", params={"category": "tech", "page_size": 1}
     ).json()
-    assert listing["pages"] == 1
+    assert listing["pages"] == 2
 
 
 def test_media_upload_serve_and_delete(client: TestClient, db_session: Session) -> None:

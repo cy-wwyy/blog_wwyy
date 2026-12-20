@@ -4,9 +4,11 @@ import { FlavorHome } from "./FlavorHome";
 import { FlavorPostDetail } from "./FlavorPostDetail";
 import {
   FlavorAbout,
+  FlavorAlbums,
   FlavorArchives,
   FlavorCategories,
   FlavorCategoryPage,
+  FlavorFootprints,
   FlavorLinks,
   FlavorMemos,
   FlavorPageView,
@@ -40,4 +42,6 @@ export const flavorTheme: ThemeDefinition = {
   Shelf: FlavorShelf,
   Links: FlavorLinks,
   Search: FlavorSearch,
+  Footprints: FlavorFootprints,
+  Albums: FlavorAlbums,
 };

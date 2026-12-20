@@ -10,7 +10,7 @@ import {
 import { useState } from "react";
 
 import { NotificationItemView } from "@/components/admin/notifications/notification-item";
-import { AdminPageHeader } from "@/components/admin/page-header";
+import { AdminPageActions } from "@/components/admin/page-actions";
 import {
   Alert,
   AlertAction,
@@ -90,10 +90,7 @@ export function NotificationsView() {
 
   return (
     <>
-      <AdminPageHeader
-        title="通知"
-        description="账号登录与其他动态会显示在这里。"
-      >
+      <AdminPageActions>
         <Button
           variant="outline"
           disabled={unreadCount === 0 || markAllRead.isPending}
@@ -106,7 +103,7 @@ export function NotificationsView() {
           )}
           全部标为已读
         </Button>
-      </AdminPageHeader>
+      </AdminPageActions>
 
       <section className="admin-glass-card overflow-hidden rounded-2xl">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">

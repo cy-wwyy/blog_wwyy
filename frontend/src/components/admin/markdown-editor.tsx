@@ -55,6 +55,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -447,22 +448,64 @@ export interface MarkdownEditorHandle {
   getMarkdown: () => string;
 }
 
+/**
+ * The backend's markdown-it container plugin accepts admonition fences such as
+ * `::: tip` (with whitespace) and `:::tip 标题` (with an ignored title), while
+ * micromark-extension-directive used by MDXEditor only recognises `:::tip`.
+ * Normalise those opening fences so the editor shows them as admonition
+ * blocks instead of literal paragraph text.
+ */
+function normalizeAdmonitionFences(markdown: string): string {
+  let fenceChar: string | null = null;
+  let fenceLength = 0;
+  let changed = false;
+  const lines = markdown.split("\n").map((line) => {
+    const fence = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+    if (fence) {
+      const char = fence[1][0];
+      const length = fence[1].length;
+      if (fenceChar === null) {
+        fenceChar = char;
+        fenceLength = length;
+      } else if (
+        char === fenceChar &&
+        length >= fenceLength &&
+        line.trim().replace(new RegExp(`^${char}+`), "").trim() === ""
+      ) {
+        fenceChar = null;
+      }
+      return line;
+    }
+    if (fenceChar !== null) return line;
+    const match = line.match(
+      /^(\s*):::(?!:)\s*(note|tip|info|danger|caution)(?:[ \t]+.*)?$/
+    );
+    if (!match) return line;
+    const normalized = `${match[1]}:::${match[2]}`;
+    if (normalized !== line) changed = true;
+    return normalized;
+  });
+  return changed ? lines.join("\n") : markdown;
+}
+
 export function MarkdownEditor({
   editorRef,
   value,
   onChange,
   onDirty,
-  placeholder = "开始写作… 支持 Markdown 快捷输入（## 标题、- 列表、> 引用等）",
 }: {
   editorRef: RefObject<MarkdownEditorHandle | null>;
   value: string;
   onChange?: (markdown: string) => void;
   onDirty?: () => void;
-  placeholder?: string;
 }) {
   const mdxRef = useRef<MDXEditorMethods>(null);
-  const initialValueRef = useRef(value);
-  const latestMarkdownRef = useRef(value);
+  const initialMarkdown = useMemo(
+    () => normalizeAdmonitionFences(value),
+    [value]
+  );
+  const initialValueRef = useRef(initialMarkdown);
+  const latestMarkdownRef = useRef(initialMarkdown);
   const timerRef = useRef<number | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const errorId = useId();
@@ -521,10 +564,9 @@ export function MarkdownEditor({
       ) : null}
       <MDXEditor
         ref={mdxRef}
-        markdown={value}
+        markdown={initialMarkdown}
         onChange={handleChange}
         onError={handleError}
-        placeholder={placeholder}
         className="admin-mdx-editor"
         contentEditableClassName="admin-mdx-content"
         translation={translate as Translation}

@@ -3,11 +3,13 @@
 import {
   EyeIcon,
   FileTextIcon,
+  FolderTreeIcon,
   PencilIcon,
   PinIcon,
   PlusIcon,
   SearchIcon,
   SendIcon,
+  TagsIcon,
   Trash2Icon,
   Undo2Icon,
 } from "lucide-react";
@@ -16,7 +18,7 @@ import { useEffect, useState } from "react";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminPager } from "@/components/admin/media-picker-dialog";
-import { AdminPageHeader } from "@/components/admin/page-header";
+import { AdminPageActions } from "@/components/admin/page-actions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -120,12 +122,30 @@ export function AdminPostsView() {
 
   return (
     <>
-      <AdminPageHeader title="文章" description="管理草稿与已发布文章，支持置顶、可见性与密码保护。">
+      <AdminPageActions>
+        <Button
+          variant="outline"
+          render={<Link href="/admin/categories" />}
+          nativeButton={false}
+          aria-label="分类"
+        >
+          <FolderTreeIcon data-icon="inline-start" />
+          <span className="hidden sm:inline">分类</span>
+        </Button>
+        <Button
+          variant="outline"
+          render={<Link href="/admin/tags" />}
+          nativeButton={false}
+          aria-label="标签"
+        >
+          <TagsIcon data-icon="inline-start" />
+          <span className="hidden sm:inline">标签</span>
+        </Button>
         <Button render={<Link href="/admin/posts/new" />} nativeButton={false}>
           <PlusIcon data-icon="inline-start" />
           新建文章
         </Button>
-      </AdminPageHeader>
+      </AdminPageActions>
 
       <section className="admin-glass-card flex flex-col gap-3 rounded-2xl p-4">
         <div className="flex flex-wrap items-center gap-2">

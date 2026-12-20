@@ -8,9 +8,11 @@ import { ArticleEnhancer } from "@/themes/shared/ArticleEnhancer";
 import { Pagination } from "@/themes/shared/Pagination";
 import type {
   AboutPageProps,
+  AlbumsPageProps,
   ArchivesPageProps,
   CategoriesPageProps,
   CategoryPageProps,
+  FootprintsPageProps,
   LinksPageProps,
   MemosPageProps,
   PageViewProps,
@@ -518,6 +520,34 @@ export function HarmonySearch({ query, data }: SearchPageProps) {
           <div className="empty-state">输入关键词开始搜索。</div>
         )}
       </div>
+    </div>
+  );
+}
+
+export function HarmonyFootprints({ site }: FootprintsPageProps) {
+  return (
+    <div className="hm-layout">
+      <div className="hm-main">
+        <PageHeader title="足迹" desc="记录去过的地方与旅途中的片段（内容筹备中）。" />
+        <div className="hm-panel">
+          <div className="empty-state">足迹板块正在筹备中，敬请期待。</div>
+        </div>
+      </div>
+      <HarmonySidebar site={site} showProfile />
+    </div>
+  );
+}
+
+export function HarmonyAlbums({ site }: AlbumsPageProps) {
+  return (
+    <div className="hm-layout">
+      <div className="hm-main">
+        <PageHeader title="相册" desc="收集日常生活的照片与瞬间（内容筹备中）。" />
+        <div className="hm-panel">
+          <div className="empty-state">相册板块正在筹备中，敬请期待。</div>
+        </div>
+      </div>
+      <HarmonySidebar site={site} showProfile />
     </div>
   );
 }

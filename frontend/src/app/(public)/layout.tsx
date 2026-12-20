@@ -33,6 +33,7 @@ async function PublicChrome({ children }: { children: ReactNode }) {
         site={site}
         categoryCount={categories.length}
         tagCount={tags.length}
+        categories={categories}
       >
         {children}
       </Shell>

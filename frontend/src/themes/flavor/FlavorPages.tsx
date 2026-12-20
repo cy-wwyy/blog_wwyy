@@ -455,3 +455,27 @@ export function FlavorSearch({ query, data }: SearchPageProps) {
     </div>
   );
 }
+
+export function FlavorFootprints() {
+  return (
+    <div className="page-container">
+      <div className="page-header">
+        <h1 className="page-title">足迹</h1>
+        <p className="page-description">记录去过的地方与旅途中的片段（内容筹备中）。</p>
+      </div>
+      <div className="empty-state">足迹板块正在筹备中，敬请期待。</div>
+    </div>
+  );
+}
+
+export function FlavorAlbums() {
+  return (
+    <div className="page-container">
+      <div className="page-header">
+        <h1 className="page-title">相册</h1>
+        <p className="page-description">收集日常生活的照片与瞬间（内容筹备中）。</p>
+      </div>
+      <div className="empty-state">相册板块正在筹备中，敬请期待。</div>
+    </div>
+  );
+}

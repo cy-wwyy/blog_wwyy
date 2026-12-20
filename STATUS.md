@@ -1,18 +1,20 @@
 # 项目状态与交接说明
 
-> 更新时间：2026-12-20（编辑器打磨交接版）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+> 更新时间：2026-12-20（编辑器迁移已提交交接版）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
 
-## 交接快照（下一窗口：编辑器迁移验证收尾 + 其余打磨）
+## 交接快照（下一窗口：编辑器暂告段落，继续其余打磨）
 
-- **当前分支与提交**：工作分支 `polish/lexical-editor`（本地与 `origin/polish/lexical-editor` 已同步此前提交），`master` 仍停在 `059a017`。**本轮 MDXEditor 迁移改动尚未提交**（见 `git status`：前后端修改 + 新增 `frontend/src/components/admin/markdown-editor.tsx`，删除旧 `lexical-editor.tsx`/`lexical-nodes.tsx`）。
-- **编辑器方向已决策**：按用户要求**迁移到 MDXEditor 4.6.5 并卸载项目直接依赖的 Lexical 0.54 与 prismjs**，参照 MDXEditor demo 工具栏实现。详见下方「MDXEditor 编辑器迁移」。
-- **当前服务状态**：只有 `db` 容器运行中；`frontend/backend/proxy` 容器已停止；宿主机 dev 服务运行中（`uv run fastapi dev` 端口 8000、`npm run dev` 端口 3000，访问 `http://localhost:3000`，后台 `arya`/`123456`，当前前台主题 `flavor`）。生产镜像未包含本轮迁移，**按约定开发期不重建镜像、不做生产验证**，阶段结束再一次性重建。
+- **当前分支与提交**：工作分支 `polish/lexical-editor`，最新提交 `220baf2 Migrate admin editor from Lexical to MDXEditor`（本地比 `origin/polish/lexical-editor` **领先 1 个提交，尚未 push**）；`master` 仍停在 `059a017`。本轮编辑器迁移已全部提交；工作区仅剩本次交接对 `STATUS.md` 的修改（未提交）。
+- **编辑器方向已落地**：已按用户要求**迁移到 MDXEditor 4.6.5 并卸载项目直接依赖的 Lexical 0.54 与 prismjs**，参照 MDXEditor demo 工具栏实现；用户已表示「编辑器先告一段落」。详见下方「MDXEditor 编辑器迁移」。
+- **当前服务状态**：只有 `db` 容器运行中（`blog_wwyy-db-1` healthy）；`frontend/backend/proxy` 容器已停止；宿主机 dev 服务当时运行中（`uv run fastapi dev` 端口 8000、`npm run dev` 端口 3000，访问 `http://localhost:3000`，后台 `arya`/`123456`，当前前台主题 `flavor`）。生产镜像未包含本轮迁移，**按约定开发期不重建镜像、不做生产验证**，阶段结束再一次性重建。
 - **上传文件注意**：Docker 栈媒体文件在 `blog_wwyy_uploads` 卷（容器 `/data/uploads`），宿主机 dev 读取 `backend/uploads`，两者独立；本地 dev 期间上传的新图片只写入 `backend/uploads`，阶段结束启动 Compose 栈前必须同步回卷（见「开发流程」）。
 - **重要：开发库不要随意重跑 `seed_demo --reset`**。站点标题、作者名、描述等已在后台改为「微云」相关文案，头像/简介为空（前端用首字「微」回退）；重置会覆盖这些设置并重新生成演示内容。
-- **本轮验证**：后端 48 个 pytest 通过（新增 markdown 扩展语法测试）；前端 `npx tsc --noEmit`、`npm run lint`、`npm run build` 通过；Playwright 11 个 E2E 在 `http://localhost:3000` 通过；另用临时 Playwright 脚本验证了工具栏格式化、提示块、表格、媒体库插图、链接弹窗、保存/自动保存、本地草稿恢复、富文本/差异/源码模式、脚注解析失败提示与源码恢复，均无控制台错误（临时脚本未入库）。
+- **验证偏好（用户明确要求）**：减少验证开销——简单 UI 改动不要跑浏览器检查，由用户正常自查；只有用户明确说「我要离开/不在」时才自行做浏览器验证。本轮最后的工具栏 sticky 与去掉外层卡片等纯 UI 调整即按此未跑浏览器验证。
+- **本轮验证**：后端 48 个 pytest 通过（新增 markdown 扩展语法测试）；前端 `npx tsc --noEmit`、`npm run lint`、`npm run build` 通过（均在最后几处纯样式/布局微调之前）；Playwright 11 个 E2E 在 `http://localhost:3000` 通过；另用临时 Playwright 脚本验证了工具栏格式化、提示块、表格、媒体库插图、链接弹窗、保存/自动保存、本地草稿恢复、富文本/差异/源码模式、脚注解析失败提示与源码恢复，均无控制台错误（临时脚本未入库）。
+- **暂停事项（外站参考）**：用户本想让我登录其另一套 Halo 站点 `https://weiyun.xin/console`（`/console/posts` 等）查看后台布局，但本机到该站网络被断（诊断见「本机环境注意」），用户随后说「不访问了」。若用户未重新提起则无需再试；线上凭据只在对话中给过，**切勿写入仓库/日志**。
 - **如需继续本地开发**：按下方「开发流程」启动宿主机 dev 服务即可；先检查端口 3000/8000 是否已有进程。
 - **打磨清单（按优先级）**：
-  1. **编辑器收尾**：按需补编辑器自动化测试（工具栏/保存/自动保存/模式切换）；脚注富文本暂不支持（解析失败有中文提示，需在源码模式编辑），可考虑写 MDXEditor 自定义原始块插件保留脚注；评估隐藏/保留 Frontmatter 与提示块文案；检查移动端工具栏与表格观感。
+  1. **编辑器（暂告一段落，后续可选）**：按需补编辑器自动化测试（工具栏/保存/自动保存/模式切换）；脚注富文本暂不支持（解析失败有中文提示，需在源码模式编辑），可考虑写 MDXEditor 自定义原始块插件保留脚注；Frontmatter 按钮按用户决定**保留**（博客文章元数据走后台表单/数据库，后端会剥离 frontmatter，因此编辑它不影响文章信息）；`searchPlugin`/`jsxPlugin` 未安装（用户已了解插件清单对比）；检查移动端工具栏与表格观感。
   2. **残留的「述尔」占位身份**：`frontend/src/themes/harmony/HarmonyQuoteWidget.tsx` 每日一句作者写死为「述尔」；`backend/scripts/seed_demo.py` 的 SEO keywords、关于页正文、友链「述尔」（以及库里关于页/友链等演示内容）仍含「述尔」，应改为「微云」或改成从站点作者名读取。
   3. **主题视觉细节**：对照参考站（are.ink / biibii.cn）逐页微调间距、字号、移动端与明暗色细节；检查无头像时的首字回退在 Flavor 顶栏/侧栏、Harmony 作者卡中的观感；检查新增提示块在本站两套主题中的观感。
   4. **小螃蟹**：举牌动作出现频率可适当提高（目前随机 3–6 个动作里加权出现）；移动端尺寸/触控反馈；与灯箱/搜索浮层/评论区弹层的层级；无落脚线页面的兜底位置。
@@ -78,11 +80,11 @@
 - 侧边栏新增：页面、评论、闪念、书影、友链。
 - `/admin` 概览：真实统计卡片（文章/待审评论/媒体/总阅读/分类标签/页面闪念）、最近文章、内容入口、快捷入口、最近通知。
 - `/admin/posts`：搜索（防抖）、状态/可见性/分类筛选、分页、行内发布/撤回/查看前台/编辑/删除（确认弹窗）。
-- `/admin/posts/new`、`/admin/posts/[id]`：标题、slug、**MDXEditor 编辑器**（按 demo 工具栏：格式化/列表/段落样式/链接/媒体库图片/原生表格/分隔线/代码块/提示块/Frontmatter、富文本/差异/源码三模式、自动保存草稿、未保存提示等，详见下节；正文区直接全宽显示 MDXEditor，不再有旧的编辑/分栏/预览切换）、发布设置（状态/可见性/置顶/分类/密码设置与清除）、封面临时选择/移除、标签多选与快速新建、摘要。
+- `/admin/posts/new`、`/admin/posts/[id]`：标题、slug、**MDXEditor 编辑器**（按 demo 工具栏：格式化/列表/段落样式/链接/媒体库图片/原生表格/分隔线/代码块/提示块/Frontmatter、富文本/差异/源码三模式、自动保存草稿、未保存提示等，详见下节；正文区直接全宽显示 MDXEditor，已去掉旧的编辑/分栏/预览切换，也已去掉外层「正文」卡片；工具栏在长文滚动时 sticky 固定在后台顶栏下方）、发布设置（状态/可见性/置顶/分类/密码设置与清除）、封面临时选择/移除、标签多选与快速新建、摘要。
 - `/admin/categories`（树形缩进、父分类/排序/上下级循环校验、删除保护）、`/admin/tags`（搜索、增删改）、`/admin/media`（多图上传、预览、复制地址、删除）、`/admin/comments`（状态筛选/计数、通过/拒绝/回复/删除）、`/admin/pages`（Markdown 编辑、发布开关）、`/admin/memos`、`/admin/shelf`（类型/状态/评分/日期/封面/短评）、`/admin/links`（头像媒体库选择、排序、启用开关）、`/admin/settings`（站点信息、SEO、头像/首页头图选择、首页推荐文章来源、社交链接）、`/admin/appearance`（两套主题卡片切换 + 预览）、`/admin/profile`（资料与修改密码）。
 - 通用组件：`ConfirmDialog`、`MediaPickerDialog`（上传/选择/分页）、`AdminPager`；Base UI toast 已挂载到 `Providers`。
 
-### MDXEditor 编辑器迁移（2026-12-20，分支 `polish/lexical-editor`，未提交）
+### MDXEditor 编辑器迁移（2026-12-20，分支 `polish/lexical-editor`，已提交 `220baf2`）
 
 **依赖变更**
 - 移除项目直接依赖：`lexical`、12 个 `@lexical/*`（clipboard/code/code-prism/extension/headless/history/link/list/markdown/react/rich-text/selection/utils）与 `prismjs`。
@@ -96,6 +98,8 @@
 - 中文翻译通过 `translation` 传入（覆盖工具栏、段落样式、链接/图片弹窗、表格菜单、提示块、Frontmatter、代码语言等 key）；`toMarkdownOptions = { listItemIndent: "one", bullet: "-", rule: "-" }` 保留列表 `-` 与分隔线 `---` 风格；正文区单栏全宽显示编辑器。
 - 解析失败处理：`onError` 设置中文 `Alert`（隐藏 MDXEditor 自带英文错误条），说明可切换源码模式修复；`onChange` 收到 `initialMarkdownNormalize=true` 时只同步预览、不标记 dirty（避免打开旧文章即脏/自动保存）。
 - 样式（`globals.css`）：把 Ocean 管理后台配色映射到 MDXEditor 的 CSS 变量（`.admin-mdx-editor`，同时作用于挂到 body 的 `.mdxeditor-popup-container`），工具栏换行紧凑布局，正文排版对齐 `.admin-markdown-preview`，表格/图片/代码块/提示块/源码与差异视图样式；旧 `.admin-lexical` 样式已移除。
+- 提交后的 UI 微调（均在 `220baf2` 内）：① 工具栏改为 sticky 固定——`.admin-mdx .mdxeditor` 用 `overflow: clip`（不能用 `hidden`，否则会成为滚动容器导致 sticky 失效），`.admin-mdx .mdxeditor-toolbar` 设 `position: sticky; top: 3.5rem; z-index: 5`（贴在 56px 高、`z-10` 的后台顶栏下方）并加不透明背景 + `backdrop-filter: blur(12px)` 防止正文透出；② 删除 `post-editor-screen.tsx` 中包住编辑器的外层 `admin-glass-card`「正文」卡片/标题，正文区直接是 `<div className="min-w-0"><MarkdownEditor .../></div>`；③ 保留 Frontmatter 工具栏按钮（用户确认「留着吧，不影响」）。
+- 插件清单（共注册 15 个插件）：`headingsPlugin`、`listsPlugin`、`quotePlugin`、`thematicBreakPlugin`、`tablePlugin`、`imagePlugin`、`linkPlugin`、`linkDialogPlugin`、`codeBlockPlugin`、`codeMirrorPlugin`、`markdownShortcutPlugin`、`diffSourcePlugin`、`directivesPlugin`（Admonition）、`frontmatterPlugin`、`toolbarPlugin`。未安装官方 `searchPlugin`（需自写 `useEditorSearch` UI）与 `jsxPlugin`（纯 Markdown 博客不需要）；未用社区插件 `mdx-editor-plugin-esm`、`@itookit/mdxeditor`；`maxLengthPlugin` 在包内但未启用。
 
 **后端 Markdown 渲染（`backend/app/core/markdown.py`）**
 - 开启 `html: True`（放行 MDXEditor 输出的下划线/上下标等 HTML，仍由 nh3 白名单清洗；`ALLOWED_TAGS` 增加 `u`），新增 `==高亮==` 自定义 inline 规则渲染 `<mark>`，用 `container_plugin` 支持 `:::note|tip|info|danger|caution` 渲染 `<div class="admonition admonition-{type}">`，加入 `front_matter_plugin`（剥离文档顶部 frontmatter，不输出到正文）。
@@ -143,6 +147,8 @@
 - Next dev 首次点击未访问过的路由会现场编译（左下角出现 Next 的「N」开发指示器并有加载动画），编译后会变快；这是开发模式正常行为，生产构建不会出现，用户已确认不隐藏指示器。
 - 不要提交：`.env`、`reference/`、`docs/agents/`、`.vscode/`、`.venv/`、`node_modules/`、`.next/`、`test-results/`；`backend/uploads/` 已加入 `.gitignore`。
 - 不要在本仓库或日志中保存任何线上/Halo 凭据。
+- **`weiyun.xin`（用户另一套 Halo，Caddy，解析到 `148.135.118.27`）从本机不可达（2026-12-20 诊断）**：TCP connect 能成功，但发送 HTTP 请求或 TLS ClientHello 后立即被断开（`Empty reply from server` / `SSL_ERROR_SYSCALL`）；直连 IP、无 SNI、`dangerouslyDisableSandbox`、本机 v2rayA 代理端口（20170/20171/20172，出口 IP 仍为 `141.11.133.130`）、Playwright 无头 Chromium 全部失败；同一时间 github/cloudflare/python/bilibili 等外站正常，第三方元数据抓取（microlink.io）确认站点公开在线。历史会话 2026-12-19 17:35 UTC 左右曾从本环境用 curl/Playwright 成功登录 `https://weiyun.xin/console/dashboard`。疑似服务器防火墙/安全组/风控封禁了本机出口 IP（`141.11.133.130`，香港 Polonetwork），或本机网络路径对目标 IP 的过滤；未确认。用户已说「不访问了」，除非用户放行 IP/提供隧道并重新要求，否则不要再耗时排查。
+- 本机有 root 运行的 v2rayA（Web UI `127.0.0.1:2017`，本地代理端口 20170/20171/20172，`/etc/resolv.conf` 被其 DNS 劫持到 `127.2.0.17`），当前其代理不改变出口 IP，不能当外网代理用；arya 无免密 sudo，读不到 `/etc/v2raya/` 配置与 journal。
 
 ## 关键约束（详见 `CLAUDE.md`）
 
@@ -156,8 +162,9 @@
 
 ## 后续路线（建议）
 
-- 近期：MDXEditor 迁移改动收尾与提交（补编辑器自动化测试、脚注插件/移动端观感、隐藏或规范 Frontmatter 等）；其余打磨项见文首清单；阶段结束重建镜像并同步上传目录。
+- 近期：编辑器已提交并暂告段落（后续可选：编辑器自动化测试、脚注插件、移动端观感）；其余打磨项见文首清单；阶段结束重建镜像并同步上传目录。
 - 中期增强：文章目录（TOC）、站内统计（PV/UV）、评论邮件/更多反垃圾、更多内置主题；为管理后台主要 CRUD 与前台主题切换补充 E2E。
+- 外站参考：如需继续查看用户 Halo 站 `weiyun.xin` 的布局，先确认本机已能访问（见「本机环境注意」）再操作。
 
 ## 已知事项 / 踩坑记录
 
@@ -170,5 +177,5 @@
 - E2E 登录会写入开发库通知数据；`e2e/notifications.spec.ts` 开头会先 `read-all` 清理未读再构造确定性数据。开发库中可能累积历史 sessions/notifications，属正常测试残留；跑截图前可用 seed 脚本重置（但会覆盖后台已改文案）。
 - 小螃蟹依赖页面横向边线落脚，扫描时排除 `hr` 与接近页面底色的边框，并排除 fixed/sticky 顶部容器；新增主题需要保证有可用的横向分割线或卡片/图片底边，且主题 CSS 作用域与 `.clawd-crab-root` 的 z-index 层级协调（小螃蟹在正文之上、弹窗/灯箱之下）。
 - 开发库/后台演示数据来自 seed 脚本，主题当前为 `flavor`；站点标题/作者名/描述已在后台改为「微云」相关文案，非必要不要重跑 `seed_demo --reset`。
-- **MDXEditor 迁移注意**：不要重新安装 `lexical`/`@lexical/*` 0.54 直接依赖（会与 MDXEditor 的 0.48 栈产生多副本并在运行时抛 `GenericHTMLNode ... is not a constructor`）；MDXEditor 必须通过 `next/dynamic` 的 `ssr: false` 在客户端加载且插件在客户端初始化；`onChange(markdown, initialMarkdownNormalize)` 在挂载时可能因规范化触发一次，必须忽略其 dirty 标记；`getMarkdown()` 在源码/差异模式返回源码值；脚注在富文本模式触发 `linkReference` 解析错误，保留原文并提示切换源码模式；代码块语言 key 为 CodeMirror 别名（`javascript`/`typescript`/`cpp` 等，空串为纯文本）；MDXEditor 把 tooltip/菜单挂到 body 下的 `.mdxeditor-popup-container`（自带 `z-index: 2`），会低于管理后台 `sidebar-wrapper` 的 `z-index: 10` 而显示在编辑器卡片下面，已在 `globals.css` 将 `.mdxeditor-popup-container.admin-mdx-editor` 提到 `z-index: 40`（高于后台内容、低于 shadcn Dialog/Toast 的 50）。
+- **MDXEditor 迁移注意**：不要重新安装 `lexical`/`@lexical/*` 0.54 直接依赖（会与 MDXEditor 的 0.48 栈产生多副本并在运行时抛 `GenericHTMLNode ... is not a constructor`）；MDXEditor 必须通过 `next/dynamic` 的 `ssr: false` 在客户端加载且插件在客户端初始化；`onChange(markdown, initialMarkdownNormalize)` 在挂载时可能因规范化触发一次，必须忽略其 dirty 标记；`getMarkdown()` 在源码/差异模式返回源码值；脚注在富文本模式触发 `linkReference` 解析错误，保留原文并提示切换源码模式；代码块语言 key 为 CodeMirror 别名（`javascript`/`typescript`/`cpp` 等，空串为纯文本）；MDXEditor 把 tooltip/菜单挂到 body 下的 `.mdxeditor-popup-container`（自带 `z-index: 2`），会低于管理后台 `sidebar-wrapper` 的 `z-index: 10` 而显示在编辑器卡片下面，已在 `globals.css` 将 `.mdxeditor-popup-container.admin-mdx-editor` 提到 `z-index: 40`（高于后台内容、低于 shadcn Dialog/Toast 的 50）；工具栏 sticky 依赖 `.mdxeditor` 使用 `overflow: clip`（改成 `hidden` 或 `auto` 会让 sticky 失效），工具栏 `top: 3.5rem; z-index: 5` 需要与后台顶栏 `header.admin-topbar`（`sticky top-0 h-14 z-10`）保持配套。
 - Docker 媒体卷 `blog_wwyy_uploads` 与本地 `backend/uploads` 分离，切换 dev/容器模式前务必同步（见「开发流程」）；当前 `backend/uploads` 174 个文件（含卷内 40 个），DB 20 条 media 全部可访问。

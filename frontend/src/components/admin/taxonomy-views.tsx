@@ -4,7 +4,7 @@ import { FolderTreeIcon, PencilIcon, PlusIcon, SearchIcon, TagsIcon, Trash2Icon 
 import { useMemo, useState } from "react";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
-import { AdminPageHeader } from "@/components/admin/page-header";
+import { AdminPageActions } from "@/components/admin/page-actions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -186,12 +186,12 @@ export function AdminCategoriesView() {
 
   return (
     <>
-      <AdminPageHeader title="分类" description="维护分类树、排序与分类描述。">
+      <AdminPageActions>
         <Button onClick={openCreate}>
           <PlusIcon data-icon="inline-start" />
           新建分类
         </Button>
-      </AdminPageHeader>
+      </AdminPageActions>
 
       <section className="admin-glass-card overflow-hidden rounded-2xl">
         {categoriesQuery.isPending ? (
@@ -461,12 +461,12 @@ export function AdminTagsView() {
 
   return (
     <>
-      <AdminPageHeader title="标签" description="整理文章标签，标签会在前台标签云与筛选里展示。">
+      <AdminPageActions>
         <Button onClick={openCreate}>
           <PlusIcon data-icon="inline-start" />
           新建标签
         </Button>
-      </AdminPageHeader>
+      </AdminPageActions>
 
       <section className="admin-glass-card overflow-hidden rounded-2xl">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">

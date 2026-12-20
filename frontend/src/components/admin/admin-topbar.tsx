@@ -2,19 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Fragment } from "react";
 
-import { AdminUserMenu } from "@/components/admin/admin-user-menu";
 import { NotificationsBell } from "@/components/admin/notifications/notifications-bell";
+import { AdminPageActionsSlot } from "@/components/admin/page-actions";
 import {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
-  BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import type { CurrentUser } from "@/lib/types";
 
 const ROUTE_LABELS: Array<{ href: string; label: string; exact?: boolean }> = [
   { href: "/admin", label: "概览", exact: true },
@@ -34,7 +33,12 @@ const ROUTE_LABELS: Array<{ href: string; label: string; exact?: boolean }> = [
   { href: "/admin/profile", label: "个人资料" },
 ];
 
+type BreadcrumbEntry = { label: string; href?: string };
+
 function getCurrentLabel(pathname: string) {
+  if (pathname.startsWith("/admin/posts/") && pathname !== "/admin/posts/new") {
+    return "编辑文章";
+  }
   const match = ROUTE_LABELS.find((item) =>
     item.exact
       ? pathname === item.href
@@ -43,9 +47,22 @@ function getCurrentLabel(pathname: string) {
   return match?.label ?? "后台";
 }
 
-export function AdminTopbar({ user }: { user: CurrentUser }) {
+function getBreadcrumbs(pathname: string): BreadcrumbEntry[] {
+  if (
+    pathname === "/admin/categories" ||
+    pathname.startsWith("/admin/categories/")
+  ) {
+    return [{ label: "文章", href: "/admin/posts" }, { label: "分类" }];
+  }
+  if (pathname === "/admin/tags" || pathname.startsWith("/admin/tags/")) {
+    return [{ label: "文章", href: "/admin/posts" }, { label: "标签" }];
+  }
+  return [{ label: getCurrentLabel(pathname) }];
+}
+
+export function AdminTopbar() {
   const pathname = usePathname();
-  const currentLabel = getCurrentLabel(pathname);
+  const breadcrumbs = getBreadcrumbs(pathname);
 
   return (
     <header className="admin-topbar sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 px-3 sm:px-5">
@@ -53,9 +70,9 @@ export function AdminTopbar({ user }: { user: CurrentUser }) {
         className="-ml-1 text-muted-foreground"
         aria-label="切换侧边栏"
       />
-      <Breadcrumb>
+      <Breadcrumb className="min-w-0">
         <BreadcrumbList className="text-[13px]">
-          <BreadcrumbItem>
+          <BreadcrumbItem className="hidden sm:inline-flex">
             <BreadcrumbLink
               render={<Link href="/admin" />}
               className="text-muted-foreground"
@@ -63,16 +80,34 @@ export function AdminTopbar({ user }: { user: CurrentUser }) {
               后台
             </BreadcrumbLink>
           </BreadcrumbItem>
-          <BreadcrumbSeparator />
-          <BreadcrumbItem>
-            <BreadcrumbPage className="font-medium">{currentLabel}</BreadcrumbPage>
-          </BreadcrumbItem>
+          {breadcrumbs.map((crumb, index) => {
+            const isLast = index === breadcrumbs.length - 1;
+            return (
+              <Fragment key={`${crumb.label}-${index}`}>
+                <BreadcrumbSeparator className={index === 0 ? "hidden sm:flex" : undefined} />
+                <BreadcrumbItem>
+                  {isLast ? (
+                    <h1 className="font-medium text-foreground">
+                      {crumb.label}
+                    </h1>
+                  ) : (
+                    <BreadcrumbLink
+                      render={<Link href={crumb.href ?? "/admin"} />}
+                      className="text-muted-foreground"
+                    >
+                      {crumb.label}
+                    </BreadcrumbLink>
+                  )}
+                </BreadcrumbItem>
+              </Fragment>
+            );
+          })}
         </BreadcrumbList>
       </Breadcrumb>
 
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+        <AdminPageActionsSlot className="flex min-w-0 items-center gap-2 empty:hidden" />
         <NotificationsBell />
-        <AdminUserMenu user={user} />
       </div>
     </header>
   );

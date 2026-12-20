@@ -17,7 +17,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { MediaPickerDialog } from "@/components/admin/media-picker-dialog";
-import { AdminPageHeader } from "@/components/admin/page-header";
+import { AdminPageActions } from "@/components/admin/page-actions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -140,7 +140,6 @@ export function AdminSettingsView() {
   if (settingsQuery.isPending) {
     return (
       <>
-        <AdminPageHeader title="站点设置" />
         <div className="flex flex-col gap-4">
           <Skeleton className="h-64 rounded-2xl" />
           <Skeleton className="h-48 rounded-2xl" />
@@ -152,7 +151,6 @@ export function AdminSettingsView() {
   if (settingsQuery.isError) {
     return (
       <>
-        <AdminPageHeader title="站点设置" />
         <Alert variant="destructive">
           <AlertTitle>设置加载失败</AlertTitle>
           <AlertDescription>{(settingsQuery.error as Error).message}</AlertDescription>
@@ -166,11 +164,6 @@ export function AdminSettingsView() {
 
   return (
     <>
-      <AdminPageHeader
-        title="站点设置"
-        description="配置站点名称、SEO、首页推荐与社交链接，前台两套主题共用这些信息。"
-      />
-
       <section className="admin-glass-card rounded-2xl p-4 sm:p-5">
         <div className="mb-4 flex items-center gap-2">
           <span className="admin-quick-icon grid size-8 place-items-center rounded-lg [&_svg]:size-4">
@@ -426,10 +419,7 @@ export function AdminAppearanceView() {
 
   return (
     <>
-      <AdminPageHeader
-        title="外观主题"
-        description="选择前台公开站点使用的主题。后台控制台始终使用独立的 Ocean 主题，不受影响。"
-      >
+      <AdminPageActions>
         <Button
           variant="outline"
           render={<Link href="/" target="_blank" rel="noreferrer" />}
@@ -438,7 +428,7 @@ export function AdminAppearanceView() {
           <ExternalLinkIcon data-icon="inline-start" />
           查看前台
         </Button>
-      </AdminPageHeader>
+      </AdminPageActions>
 
       {settingsQuery.isError ? (
         <Alert variant="destructive">
@@ -583,11 +573,6 @@ export function AdminProfileView({ user }: { user: CurrentUser }) {
 
   return (
     <>
-      <AdminPageHeader
-        title="个人资料"
-        description="管理作者显示名、简介与登录密码。显示名会作为文章作者名与评论中的博主名称。"
-      />
-
       <section className="admin-glass-card rounded-2xl p-4 sm:p-5">
         <div className="mb-4 flex items-center gap-2">
           <span className="admin-quick-icon grid size-8 place-items-center rounded-lg [&_svg]:size-4">

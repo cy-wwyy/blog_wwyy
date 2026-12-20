@@ -26,8 +26,6 @@ test("login opens admin shell and navigates sections", async ({ page }) => {
   for (const label of [
     "概览",
     "文章",
-    "分类",
-    "标签",
     "媒体",
     "站点设置",
     "外观主题",
@@ -42,6 +40,18 @@ test("login opens admin shell and navigates sections", async ({ page }) => {
   await expect(page).toHaveURL(/\/admin\/posts$/);
   await expect(page.getByRole("heading", { name: "文章", level: 1 })).toBeVisible();
   await expect(page.getByText("新建文章").first()).toBeVisible();
+
+  // 分类与标签作为文章的子页面从顶栏进入，面包屑可返回文章列表。
+  await page.getByRole("button", { name: "分类", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/categories$/);
+  await expect(
+    page.getByRole("heading", { name: "分类", level: 1 })
+  ).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "breadcrumb" })
+    .getByRole("link", { name: "文章", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/posts$/);
 });
 
 test("user menu logs out and clears the session cookie", async ({ page }) => {

@@ -13,7 +13,6 @@ import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminPager } from "@/components/admin/media-picker-dialog";
-import { AdminPageHeader } from "@/components/admin/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -111,11 +110,6 @@ export function AdminCommentsView() {
 
   return (
     <>
-      <AdminPageHeader
-        title="评论"
-        description="新评论先审后发；作者回复会直接公开显示。"
-      />
-
       <section className="admin-glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
         <ToggleGroup
           variant="outline"

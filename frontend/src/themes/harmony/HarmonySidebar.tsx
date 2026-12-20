@@ -115,6 +115,23 @@ export async function HarmonySidebar({
         </div>
       ) : null}
 
+      {data.tags.length > 0 ? (
+        <div className="hm-widget">
+          <h3 className="hm-widget__title">标签云</h3>
+          <div className="hm-tags-cloud">
+            {data.tags.slice(0, 18).map((tag, index) => (
+              <Link
+                key={tag.id}
+                href={`/tag/${tag.slug}`}
+                className={`hm-tag-chip${index < 6 ? " is-top" : ""}`}
+              >
+                {tag.name}
+                <em>{tag.post_count}</em>
+              </Link>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {!showProfile && data.latest_comments.length > 0 ? (
         <div className="hm-widget">
           <h3 className="hm-widget__title">最新评论</h3>
@@ -149,23 +166,6 @@ export async function HarmonySidebar({
         </div>
       ) : null}
 
-      {data.tags.length > 0 ? (
-        <div className="hm-widget">
-          <h3 className="hm-widget__title">标签云</h3>
-          <div className="hm-tags-cloud">
-            {data.tags.slice(0, 18).map((tag, index) => (
-              <Link
-                key={tag.id}
-                href={`/tag/${tag.slug}`}
-                className={`hm-tag-chip${index < 6 ? " is-top" : ""}`}
-              >
-                {tag.name}
-                <em>{tag.post_count}</em>
-              </Link>
-            ))}
-          </div>
-        </div>
-      ) : null}
     </aside>
   );
 }

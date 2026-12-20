@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminPager, MediaPickerDialog } from "@/components/admin/media-picker-dialog";
-import { AdminPageHeader } from "@/components/admin/page-header";
+import { AdminPageActions } from "@/components/admin/page-actions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -162,12 +162,12 @@ export function AdminShelfView() {
 
   return (
     <>
-      <AdminPageHeader title="书影" description="记录读过的书、看过的电影与剧集，前台书影页展示。">
+      <AdminPageActions>
         <Button onClick={openCreate}>
           <PlusIcon data-icon="inline-start" />
           添加条目
         </Button>
-      </AdminPageHeader>
+      </AdminPageActions>
 
       <section className="admin-glass-card overflow-hidden rounded-2xl">
         {shelfQuery.isPending ? (
@@ -528,12 +528,12 @@ export function AdminLinksView() {
 
   return (
     <>
-      <AdminPageHeader title="友链" description="管理前台友链页展示的友情链接。">
+      <AdminPageActions>
         <Button onClick={openCreate}>
           <PlusIcon data-icon="inline-start" />
           添加友链
         </Button>
-      </AdminPageHeader>
+      </AdminPageActions>
 
       <section className="admin-glass-card overflow-hidden rounded-2xl">
         {linksQuery.isPending ? (

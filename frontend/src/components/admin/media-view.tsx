@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminPager } from "@/components/admin/media-picker-dialog";
-import { AdminPageHeader } from "@/components/admin/page-header";
+import { AdminPageActions } from "@/components/admin/page-actions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -98,7 +98,7 @@ export function AdminMediaView() {
 
   return (
     <>
-      <AdminPageHeader title="媒体" description="上传与管理图片，支持在文章中作为封面或插入正文。">
+      <AdminPageActions>
         <input
           ref={inputRef}
           type="file"
@@ -111,7 +111,7 @@ export function AdminMediaView() {
           {uploading ? <Spinner data-icon="inline-start" /> : <UploadIcon data-icon="inline-start" />}
           上传图片
         </Button>
-      </AdminPageHeader>
+      </AdminPageActions>
 
       {mediaQuery.isPending ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">

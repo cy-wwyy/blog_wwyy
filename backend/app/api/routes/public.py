@@ -492,7 +492,17 @@ def get_public_category(
     category = session.exec(select(Category).where(col(Category.slug) == slug)).first()
     if category is None:
         raise HTTPException(status_code=404, detail="Category not found")
-    ids = _descendant_category_ids(session, category.id)
+    ids = list(_descendant_category_ids(session, category.id))
+    # A child category page also lists posts filed directly under its ancestor
+    # categories (excluding sibling subtrees), so posts attached to a parent
+    # category are still visible when browsing a subcategory.
+    seen_ids = set(ids)
+    ancestor_id = category.parent_id
+    while ancestor_id is not None and ancestor_id not in seen_ids:
+        seen_ids.add(ancestor_id)
+        ids.append(ancestor_id)
+        ancestor = session.get(Category, ancestor_id)
+        ancestor_id = ancestor.parent_id if ancestor is not None else None
     total = int(
         session.exec(
             select(func.count())

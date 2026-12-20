@@ -17,7 +17,6 @@ import {
 import Link from "next/link";
 
 import { OverviewNotifications } from "@/components/admin/overview-notifications";
-import { AdminPageHeader } from "@/components/admin/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -112,8 +111,6 @@ export function AdminOverview() {
 
   return (
     <>
-      <AdminPageHeader title="概览" description="管理文章与站点内容。" />
-
       <section className="admin-banner relative overflow-hidden rounded-2xl px-6 py-8 sm:px-10 sm:py-10">
         <div className="pointer-events-none absolute -top-20 -right-10 size-64 rounded-full bg-white/10" />
         <div className="pointer-events-none absolute -bottom-24 right-24 size-48 rounded-full bg-white/[0.07]" />

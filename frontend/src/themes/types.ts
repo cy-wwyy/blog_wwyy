@@ -23,6 +23,7 @@ export interface ThemeShellProps {
   site: SiteConfigPublic;
   categoryCount: number;
   tagCount: number;
+  categories: CategoryWithCount[];
   children: ReactNode;
 }
 
@@ -97,6 +98,14 @@ export interface SearchPageProps {
   data: SearchResponse;
 }
 
+export interface FootprintsPageProps {
+  site: SiteConfigPublic;
+}
+
+export interface AlbumsPageProps {
+  site: SiteConfigPublic;
+}
+
 export interface ThemeDefinition {
   id: ThemeId;
   name: string;
@@ -119,6 +128,8 @@ export interface ThemeDefinition {
   Shelf: ComponentType<ShelfPageProps>;
   Links: ComponentType<LinksPageProps>;
   Search: ComponentType<SearchPageProps>;
+  Footprints: ComponentType<FootprintsPageProps>;
+  Albums: ComponentType<AlbumsPageProps>;
 }
 
 export interface ThemeModeContextValue {

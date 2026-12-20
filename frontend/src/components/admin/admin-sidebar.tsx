@@ -2,12 +2,10 @@
 
 import type { LucideIcon } from "lucide-react";
 import {
-  BellIcon,
   BookOpenIcon,
   FeatherIcon,
   FilesIcon,
   FileTextIcon,
-  FolderTreeIcon,
   GlobeIcon,
   ImageIcon,
   LayoutDashboardIcon,
@@ -15,13 +13,13 @@ import {
   MessageSquareIcon,
   PaletteIcon,
   SettingsIcon,
-  TagsIcon,
   UserRoundIcon,
   ZapIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { AdminUserMenu } from "@/components/admin/admin-user-menu";
 import {
   Sidebar,
   SidebarContent,
@@ -34,6 +32,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import type { CurrentUser } from "@/lib/types";
 
 type NavItem = {
   href: string;
@@ -47,10 +46,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     label: "内容",
     items: [
       { href: "/admin", label: "概览", icon: LayoutDashboardIcon, exact: true },
-      { href: "/admin/notifications", label: "通知", icon: BellIcon },
       { href: "/admin/posts", label: "文章", icon: FileTextIcon },
-      { href: "/admin/categories", label: "分类", icon: FolderTreeIcon },
-      { href: "/admin/tags", label: "标签", icon: TagsIcon },
       { href: "/admin/media", label: "媒体", icon: ImageIcon },
       { href: "/admin/pages", label: "页面", icon: FilesIcon },
       { href: "/admin/comments", label: "评论", icon: MessageSquareIcon },
@@ -69,13 +65,23 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   },
 ];
 
-export function AdminSidebar() {
+export function AdminSidebar({ user }: { user: CurrentUser }) {
   const pathname = usePathname();
 
-  const isActive = (item: NavItem) =>
-    item.exact
-      ? pathname === item.href
-      : pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const isActive = (item: NavItem) => {
+    if (item.exact) return pathname === item.href;
+    if (pathname === item.href || pathname.startsWith(`${item.href}/`)) {
+      return true;
+    }
+    // 分类与标签是文章的子页面，从文章页顶栏进入。
+    return (
+      item.href === "/admin/posts" &&
+      (pathname === "/admin/categories" ||
+        pathname.startsWith("/admin/categories/") ||
+        pathname === "/admin/tags" ||
+        pathname.startsWith("/admin/tags/"))
+    );
+  };
 
   return (
     <Sidebar collapsible="icon" className="border-sidebar-border">
@@ -121,7 +127,7 @@ export function AdminSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border p-2">
-        <SidebarMenu>
+        <SidebarMenu className="gap-0.5">
           <SidebarMenuItem>
             <SidebarMenuButton
               render={<Link href="/" target="_blank" rel="noreferrer" />}
@@ -133,6 +139,7 @@ export function AdminSidebar() {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        <AdminUserMenu user={user} />
       </SidebarFooter>
     </Sidebar>
   );

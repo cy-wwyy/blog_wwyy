@@ -42,21 +42,20 @@ export function AdminUserMenu({ user }: { user: CurrentUser }) {
         render={
           <Button
             variant="ghost"
-            size="sm"
             aria-label="账号菜单"
-            className="h-9 gap-2 rounded-full px-1.5 sm:pr-2.5"
+            className="h-10 min-w-0 flex-1 justify-start gap-2 rounded-lg px-2 text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!"
           />
         }
       >
-        <Avatar size="sm">
+        <Avatar>
           <AvatarFallback>{initial}</AvatarFallback>
         </Avatar>
-        <span className="hidden max-w-28 truncate text-sm font-medium sm:inline">
+        <span className="min-w-0 flex-1 truncate text-left text-sm font-medium group-data-[collapsible=icon]:hidden">
           {user.display_name}
         </span>
-        <ChevronDownIcon className="text-muted-foreground" />
+        <ChevronDownIcon className="text-muted-foreground group-data-[collapsible=icon]:hidden" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent side="top" align="start" sideOffset={6} className="w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex flex-col gap-0.5">
             <span className="text-sm font-medium text-foreground">

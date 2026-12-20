@@ -326,7 +326,7 @@ class ClawdCrabEngine {
     const candidates = new Set<Element>();
     for (const child of Array.from(document.body.children)) candidates.add(child);
     document
-      .querySelectorAll(".site-header, .hm-navbar, .hm-mobile-menu, header, nav")
+      .querySelectorAll(".site-header, .hm-sidenav, .hm-navbar, header, nav")
       .forEach((el) => candidates.add(el));
     for (const el of candidates) {
       if (el === this.root || el === document.body || el === document.documentElement) {

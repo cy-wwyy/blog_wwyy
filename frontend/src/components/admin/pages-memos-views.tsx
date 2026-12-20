@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminPager } from "@/components/admin/media-picker-dialog";
-import { AdminPageHeader } from "@/components/admin/page-header";
+import { AdminPageActions } from "@/components/admin/page-actions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -125,15 +125,12 @@ export function AdminPagesView() {
 
   return (
     <>
-      <AdminPageHeader
-        title="页面"
-        description="管理独立页面（Markdown）。slug 为 about 的页面会作为前台「关于」页。"
-      >
+      <AdminPageActions>
         <Button onClick={openCreate}>
           <PlusIcon data-icon="inline-start" />
           新建页面
         </Button>
-      </AdminPageHeader>
+      </AdminPageActions>
 
       <section className="admin-glass-card overflow-hidden rounded-2xl">
         {pagesQuery.isPending ? (
@@ -352,12 +349,12 @@ export function AdminMemosView() {
 
   return (
     <>
-      <AdminPageHeader title="闪念" description="记录短的随想与片段，前台按日期时间线展示。">
+      <AdminPageActions>
         <Button onClick={openCreate}>
           <PlusIcon data-icon="inline-start" />
           写一条闪念
         </Button>
-      </AdminPageHeader>
+      </AdminPageActions>
 
       {memosQuery.isPending ? (
         <div className="flex flex-col gap-3">
