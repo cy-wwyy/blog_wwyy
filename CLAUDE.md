@@ -11,9 +11,11 @@
 
 ## Development workflow
 
-- During a feature phase, develop with host hot reload instead of rebuilding images: keep `db` running, stop `frontend backend proxy` containers, run `cd backend && uv run fastapi dev` (port 8000) and `cd frontend && npm run dev` (port 3000, `/api` rewrites to `localhost:8000`). Apply migrations to the dev DB as usual.
-- Rebuild Docker images only at phase end or when container/E2E verification is needed, and only for changed services: `docker compose up -d --build --wait backend` / `frontend`. Then run backend pytest and frontend E2E.
+- Docker images are delivery/deployment artifacts, not a development hot-reload mechanism. During development never rebuild images or run production/container verification: keep `db` running, stop `frontend backend proxy` containers, run `cd backend && uv run fastapi dev` (port 8000) and `cd frontend && npm run dev` (port 3000, `/api` rewrites to `localhost:8000`), and verify against `http://localhost:3000` (e.g. `PLAYWRIGHT_BASE_URL=http://localhost:3000`). Apply migrations to the dev DB as usual.
+- Build Docker images only once at phase end / delivery (or when the user explicitly asks for a deployment build), and only for changed services: `docker compose up -d --build --wait backend` / `frontend`. Then restore the full stack and run backend pytest and frontend E2E against `http://localhost`.
+- On this VM Docker uses the `vfs` storage driver (the root filesystem is overlay), so every build step full-copies large layers (e.g. `node_modules` with ~44k files) and an image build can take several minutes; therefore keep image rebuilds strictly to phase end.
 - On this VM the shell is outside the `docker` group: wrap Docker commands in `sg docker -c "..."`. Compose/Buildx plugins live in `~/.docker/cli-plugins`; keep `build.network: host` in `compose.yml` (local DNS proxy breaks container build DNS).
+- If a user instruction conflicts with best practices or established project conventions, surface the concern and confirm once before executing rather than blindly following it.
 - Current progress, roadmap and project-specific gotchas: see `STATUS.md`.
 
 ## Tech stack decisions
