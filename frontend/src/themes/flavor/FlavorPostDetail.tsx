@@ -10,7 +10,6 @@ import { PostLikeButton } from "@/themes/shared/PostLikeButton";
 import { PostViews } from "@/themes/shared/PostViews";
 import { PublicComments } from "@/themes/shared/PublicComments";
 import { ReadingProgress } from "@/themes/shared/ReadingProgress";
-import { SeriesNav } from "@/themes/shared/SeriesNav";
 import { ShareBar } from "@/themes/shared/ShareBar";
 
 export function FlavorPostDetail({
@@ -27,12 +26,7 @@ export function FlavorPostDetail({
         <header className="article-header">
           <h1 className="article-title">{post.title}</h1>
           <div className="article-meta">
-            {post.series ? (
-              <>
-                <Link href={`/series/${post.series.slug}`}>{post.series.name}</Link>
-                <span>·</span>
-              </>
-            ) : post.category ? (
+            {post.category ? (
               <>
                 <Link href={`/category/${post.category.slug}`}>
                   {post.category.name}
@@ -67,13 +61,6 @@ export function FlavorPostDetail({
           </div>
         ) : null}
 
-        {!post.locked && post.series && post.series_posts.length > 0 ? (
-          <SeriesNav
-            series={post.series}
-            posts={post.series_posts}
-            currentSlug={post.slug}
-          />
-        ) : null}
         <ArticleToc items={post.toc} />
 
         <ArticleContentArea post={post} />

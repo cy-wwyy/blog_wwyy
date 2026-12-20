@@ -22,6 +22,10 @@ from app.core.media import media_url
 from app.core.security import verify_password, verify_preview_token
 from app.core.time import normalize_utc, shanghai_today
 from app.models import (
+    Album,
+    AlbumDetailPublic,
+    AlbumPhoto,
+    AlbumPublic,
     ArchiveMonth,
     ArchiveYear,
     Category,
@@ -30,10 +34,17 @@ from app.models import (
     CategoryWithCount,
     Comment,
     CommentStatus,
+    Footprint,
+    FootprintPhoto,
+    FootprintPhotoPublic,
+    FootprintPublic,
     FriendLink,
     FriendLinkPublic,
     FriendLinkPublicListResponse,
     HomeResponse,
+    Journey,
+    JourneyDetailPublic,
+    JourneyPublic,
     LatestCommentPublic,
     LikeResponse,
     Media,
@@ -54,12 +65,9 @@ from app.models import (
     PostView,
     PostViewResponse,
     PostVisibility,
+    PublicFootprintsResponse,
     RandomPostResponse,
     SearchResponse,
-    Series,
-    SeriesPostsResponse,
-    SeriesPublic,
-    SeriesWithCount,
     ShelfItem,
     ShelfItemPublic,
     ShelfKind,
@@ -329,26 +337,6 @@ def _related_posts(session: Session, post: Post, exclude_ids: set) -> list[PostC
     return crud.build_post_cards(session, chosen)
 
 
-def _series_posts_for_post(session: Session, post: Post) -> list[PostBrief]:
-    if not post.series_id:
-        return []
-    rows = list(
-        session.exec(
-            select(Post)
-            .where(*_public_filter(), col(Post.series_id) == post.series_id)
-            .order_by(
-                col(Post.series_order).asc(),
-                col(Post.published_at).asc(),
-                col(Post.id).asc(),
-            )
-        ).all()
-    )
-    result = [PostBrief(id=item.id, title=item.title, slug=item.slug) for item in rows]
-    if all(item.id != post.id for item in result):
-        result.append(PostBrief(id=post.id, title=post.title, slug=post.slug))
-    return result
-
-
 def _build_post_detail(
     session: Session,
     post: Post,
@@ -396,7 +384,6 @@ def _build_post_detail(
         liked=crud.is_post_liked(session, post.id, visitor),
         updated_at=post.updated_at,
         toc=toc,
-        series_posts=_series_posts_for_post(session, post),
         prev=PostNavItem(id=prev_post.id, title=prev_post.title, slug=prev_post.slug)
         if prev_post
         else None,
@@ -743,84 +730,237 @@ def search_posts(
     )
 
 
-def _series_public(series: Series) -> SeriesPublic:
-    return SeriesPublic(
-        id=series.id,
-        name=series.name,
-        slug=series.slug,
-        description=series.description,
+def _album_public(album: Album, *, photo_count: int, cover_url: str | None) -> AlbumPublic:
+    return AlbumPublic(
+        id=album.id,
+        title=album.title,
+        slug=album.slug,
+        description=album.description,
+        cover_url=cover_url,
+        photo_count=photo_count,
+        created_at=album.created_at,
     )
 
 
-@router.get("/series")
-def list_public_series(session: SessionDep) -> list[SeriesWithCount]:
-    series_rows = list(
-        session.exec(select(Series).order_by(col(Series.name))).all()
-    )
-    posts = list(
+@router.get("/albums")
+def list_public_albums(session: SessionDep) -> list[AlbumPublic]:
+    albums = list(
         session.exec(
-            select(Post)
-            .where(*_public_filter(), col(Post.series_id).is_not(None))
-            .order_by(col(Post.published_at).desc(), col(Post.id).desc())
+            select(Album).order_by(col(Album.created_at).desc(), col(Album.id).desc())
         ).all()
     )
-    grouped: dict[uuid.UUID, list[Post]] = {}
-    for post in posts:
-        if post.series_id:
-            grouped.setdefault(post.series_id, []).append(post)
+    counts_rows = session.exec(
+        select(col(AlbumPhoto.album_id), func.count()).group_by(col(AlbumPhoto.album_id))
+    ).all()
+    counts = {album_id: int(count) for album_id, count in counts_rows}
     return [
-        SeriesWithCount(
-            **_series_public(series).model_dump(),
-            post_count=len(grouped.get(series.id, [])),
-            latest_posts=[
-                PostBrief(id=post.id, title=post.title, slug=post.slug)
-                for post in grouped.get(series.id, [])[:3]
-            ],
+        _album_public(
+            album,
+            photo_count=counts.get(album.id, 0),
+            cover_url=crud.album_cover_url(session, album),
         )
-        for series in series_rows
+        for album in albums
     ]
 
 
-@router.get("/series/{slug}")
-def get_public_series(
-    slug: str,
-    session: SessionDep,
-    page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=50)] = 20,
-) -> SeriesPostsResponse:
-    series = session.exec(select(Series).where(col(Series.slug) == slug)).first()
-    if series is None:
-        raise HTTPException(status_code=404, detail="Series not found")
-    total = int(
-        session.exec(
-            select(func.count())
-            .select_from(Post)
-            .where(*_public_filter(), col(Post.series_id) == series.id)
-        ).one()
+@router.get("/albums/{slug}")
+def get_public_album(slug: str, session: SessionDep) -> AlbumDetailPublic:
+    album = session.exec(select(Album).where(col(Album.slug) == slug)).first()
+    if album is None:
+        raise HTTPException(status_code=404, detail="Album not found")
+    photos = crud.build_album_photos(session, album.id)
+    return AlbumDetailPublic(
+        **_album_public(
+            album,
+            photo_count=len(photos),
+            cover_url=crud.album_cover_url(session, album),
+        ).model_dump(),
+        updated_at=album.updated_at,
+        photos=photos,
     )
-    posts = list(
-        session.exec(
-            select(Post)
-            .where(*_public_filter(), col(Post.series_id) == series.id)
-            .order_by(
-                col(Post.series_order).asc(),
-                col(Post.published_at).asc(),
-                col(Post.id).asc(),
+
+
+def _public_footprint_photos(
+    session: Session, footprint_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[FootprintPhotoPublic]]:
+    if not footprint_ids:
+        return {}
+    rows = session.exec(
+        select(FootprintPhoto, Media)
+        .join(Media, col(FootprintPhoto.media_id) == col(Media.id))
+        .where(col(FootprintPhoto.footprint_id).in_(footprint_ids))
+        .order_by(
+            col(FootprintPhoto.sort_order).asc(),
+            col(FootprintPhoto.created_at).asc(),
+            col(FootprintPhoto.id).asc(),
+        )
+    ).all()
+    grouped: dict[uuid.UUID, list[FootprintPhotoPublic]] = {
+        footprint_id: [] for footprint_id in footprint_ids
+    }
+    for photo, media in rows:
+        grouped.setdefault(photo.footprint_id, []).append(
+            FootprintPhotoPublic(
+                id=photo.id,
+                url=media_url(media.storage_key) or "",
+                width=media.width,
+                height=media.height,
             )
-            .offset((page - 1) * page_size)
-            .limit(page_size)
+        )
+    return grouped
+
+
+def _footprint_public(
+    footprint: Footprint, photos: list[FootprintPhotoPublic]
+) -> FootprintPublic:
+    return FootprintPublic(
+        id=footprint.id,
+        journey_id=footprint.journey_id,
+        title=footprint.title,
+        lat=footprint.lat,
+        lng=footprint.lng,
+        visited_on=footprint.visited_on,
+        note=footprint.note,
+        sort_order=footprint.sort_order,
+        photos=photos,
+    )
+
+
+def _journey_public(
+    journey: Journey, *, point_count: int, cover_url: str | None
+) -> JourneyPublic:
+    return JourneyPublic(
+        id=journey.id,
+        title=journey.title,
+        slug=journey.slug,
+        description=journey.description,
+        started_on=journey.started_on,
+        ended_on=journey.ended_on,
+        cover_url=cover_url,
+        point_count=point_count,
+        created_at=journey.created_at,
+    )
+
+
+def _journey_cover_url(session: Session, journey: Journey) -> str | None:
+    if not journey.cover_media_id:
+        return None
+    media = session.get(Media, journey.cover_media_id)
+    return media_url(media.storage_key) if media is not None else None
+
+
+def _point_order_key(footprint: Footprint) -> tuple:
+    return (footprint.sort_order, footprint.created_at, footprint.id)
+
+
+def _journey_points_public(
+    session: Session, points: list[Footprint]
+) -> list[FootprintPublic]:
+    ordered = sorted(points, key=_point_order_key)
+    photos_map = _public_footprint_photos(session, [point.id for point in ordered])
+    return [
+        _footprint_public(point, photos_map.get(point.id, [])) for point in ordered
+    ]
+
+
+@router.get("/footprints")
+def list_public_footprints(session: SessionDep) -> PublicFootprintsResponse:
+    journeys = list(
+        session.exec(
+            select(Journey)
+            .where(col(Journey.is_public).is_(True))
+            .order_by(
+                col(Journey.started_on).desc().nulls_last(),
+                col(Journey.created_at).desc(),
+                col(Journey.id).desc(),
+            )
         ).all()
     )
-    return SeriesPostsResponse(
-        series=_series_public(series),
-        posts=PostListResponse(
-            items=crud.build_post_cards(session, posts),
-            total=total,
-            page=page,
-            page_size=page_size,
-            pages=_pages(total, page_size),
-        ),
+    journey_ids = [journey.id for journey in journeys]
+    if journey_ids:
+        footprint_filter = or_(
+            col(Footprint.journey_id).is_(None),
+            col(Footprint.journey_id).in_(journey_ids),
+        )
+    else:
+        footprint_filter = col(Footprint.journey_id).is_(None)
+    footprints = list(session.exec(select(Footprint).where(footprint_filter)).all())
+    points_by_journey: dict[uuid.UUID, list[Footprint]] = {
+        journey.id: [] for journey in journeys
+    }
+    places: list[Footprint] = []
+    for footprint in footprints:
+        if footprint.journey_id is None:
+            places.append(footprint)
+        else:
+            points_by_journey.setdefault(footprint.journey_id, []).append(footprint)
+
+    photos_map = _public_footprint_photos(session, [item.id for item in footprints])
+    cover_ids = {
+        journey.cover_media_id for journey in journeys if journey.cover_media_id
+    }
+    covers = (
+        {
+            media.id: media
+            for media in session.exec(
+                select(Media).where(col(Media.id).in_(cover_ids))
+            ).all()
+        }
+        if cover_ids
+        else {}
     )
+
+    journey_items: list[JourneyDetailPublic] = []
+    for journey in journeys:
+        ordered_points = [
+            _footprint_public(point, photos_map.get(point.id, []))
+            for point in sorted(
+                points_by_journey.get(journey.id, []), key=_point_order_key
+            )
+        ]
+        cover = covers.get(journey.cover_media_id) if journey.cover_media_id else None
+        base = _journey_public(
+            journey,
+            point_count=len(ordered_points),
+            cover_url=media_url(cover.storage_key) if cover is not None else None,
+        )
+        journey_items.append(
+            JourneyDetailPublic(**base.model_dump(), points=ordered_points)
+        )
+
+    standalone_places = sorted(
+        places,
+        key=lambda item: (item.visited_on, item.created_at, item.id),
+        reverse=True,
+    )
+    place_items = [
+        _footprint_public(place, photos_map.get(place.id, []))
+        for place in standalone_places
+    ]
+    return PublicFootprintsResponse(journeys=journey_items, places=place_items)
+
+
+@router.get("/footprints/{slug}")
+def get_public_journey(slug: str, session: SessionDep) -> JourneyDetailPublic:
+    journey = session.exec(
+        select(Journey).where(
+            col(Journey.slug) == slug, col(Journey.is_public).is_(True)
+        )
+    ).first()
+    if journey is None:
+        raise HTTPException(status_code=404, detail="Journey not found")
+    points = list(
+        session.exec(
+            select(Footprint).where(col(Footprint.journey_id) == journey.id)
+        ).all()
+    )
+    point_items = _journey_points_public(session, points)
+    base = _journey_public(
+        journey,
+        point_count=len(point_items),
+        cover_url=_journey_cover_url(session, journey),
+    )
+    return JourneyDetailPublic(**base.model_dump(), points=point_items)
 
 
 @router.get("/pages/{slug}")
@@ -989,7 +1129,8 @@ def get_sitemap(session: SessionDep) -> Response:
         "/archives",
         "/categories",
         "/tags",
-        "/series",
+        "/albums",
+        "/footprints",
         "/memos",
         "/shelf",
         "/links",
@@ -1006,8 +1147,12 @@ def get_sitemap(session: SessionDep) -> Response:
     paths.extend(f"/category/{category.slug}" for category in categories)
     tags = session.exec(select(Tag)).all()
     paths.extend(f"/tag/{tag.slug}" for tag in tags)
-    series_rows = session.exec(select(Series)).all()
-    paths.extend(f"/series/{series.slug}" for series in series_rows)
+    album_rows = session.exec(select(Album)).all()
+    paths.extend(f"/albums/{album.slug}" for album in album_rows)
+    journey_rows = session.exec(
+        select(Journey).where(col(Journey.is_public).is_(True))
+    ).all()
+    paths.extend(f"/footprints/{journey.slug}" for journey in journey_rows)
     entries = "".join(
         f"<url><loc>{xml_escape(_absolute_url(path))}</loc></url>" for path in paths
     )

@@ -1,19 +1,21 @@
 import type { ComponentType, ReactNode } from "react";
 
 import type {
+  AlbumDetailPublic,
+  AlbumPublic,
   ArchiveYear,
   CategoryPostsResponse,
   CategoryWithCount,
   FriendLinkPublicListResponse,
   HomeResponse,
+  JourneyDetailPublic,
   MemoPublicListResponse,
   PagePublic,
   PostBrief,
   PostDetailPublic,
   PostListResponse,
+  PublicFootprintsResponse,
   SearchResponse,
-  SeriesPostsResponse,
-  SeriesWithCount,
   ShelfListPublicResponse,
   SiteConfigPublic,
   TagPostsResponse,
@@ -104,26 +106,28 @@ export interface SearchPageProps {
   tags?: TagWithCount[];
 }
 
-export interface SeriesListPageProps {
-  site: SiteConfigPublic;
-  data: SeriesWithCount[];
-}
-
-export interface SeriesPageProps {
-  site: SiteConfigPublic;
-  data: SeriesPostsResponse;
-}
-
 export interface GuestbookPageProps {
   site: SiteConfigPublic;
 }
 
 export interface FootprintsPageProps {
   site: SiteConfigPublic;
+  data: PublicFootprintsResponse;
+}
+
+export interface FootprintJourneyPageProps {
+  site: SiteConfigPublic;
+  data: JourneyDetailPublic;
 }
 
 export interface AlbumsPageProps {
   site: SiteConfigPublic;
+  data: AlbumPublic[];
+}
+
+export interface AlbumDetailPageProps {
+  site: SiteConfigPublic;
+  data: AlbumDetailPublic;
 }
 
 export interface ThemeDefinition {
@@ -148,11 +152,11 @@ export interface ThemeDefinition {
   Shelf: ComponentType<ShelfPageProps>;
   Links: ComponentType<LinksPageProps>;
   Search: ComponentType<SearchPageProps>;
-  SeriesList: ComponentType<SeriesListPageProps>;
-  SeriesPage: ComponentType<SeriesPageProps>;
   Guestbook: ComponentType<GuestbookPageProps>;
   Footprints: ComponentType<FootprintsPageProps>;
+  FootprintJourney: ComponentType<FootprintJourneyPageProps>;
   Albums: ComponentType<AlbumsPageProps>;
+  AlbumDetail: ComponentType<AlbumDetailPageProps>;
 }
 
 export interface ThemeModeContextValue {

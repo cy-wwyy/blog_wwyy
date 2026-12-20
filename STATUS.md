@@ -1,6 +1,32 @@
 # 项目状态与交接说明
 
-> 更新时间：2026-12-20（第二轮功能打磨：内容/新功能、前台体验、后台打磨已完成并已提交推送，待用户验收）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+> 更新时间：2026-12-20（第二轮功能打磨：内容/新功能、前台体验、后台打磨已完成并已提交推送，待用户验收；随后新增相册板块、移除系列功能、新增足迹板块，已完成代码审查并提交推送）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+
+## 足迹板块（2026-12-20 新增）
+
+- 定位：通用足迹系统（不是环华专用）。后台创建行程 → 逐个添加带经纬度/日期/说明/图片的标记点；前台用 3D 地球渲染点位，行程内点位按顺序连线；另支持不属于行程的「去过的地方」独立点位（只显示标记、不连线）。
+- 数据：新表 `journeys`（title/slug/description/started_on/ended_on/cover_media_id/is_public）、`footprints`（journey_id 可空、sort_order、title、lat、lng、visited_on、note）、`footprint_photos`（footprint_id、media_id、sort_order，唯一约束）；图片复用媒体库，无 GPS/时间/EXIF 字段。迁移 `d4e7a1c9b2f6_add_footprints.py`（`c8f1d2e3a4b5` → 新），已 `uv run alembic upgrade head` 到开发库。
+- 后端：后台 `GET/POST /api/v1/journeys`、`GET/PATCH/DELETE /api/v1/journeys/{id}`、`PUT /journeys/{id}/footprints/order`、`GET /api/v1/footprints`（独立点位）、`GET/POST /api/v1/footprints`、`GET/PATCH/DELETE /api/v1/footprints/{id}`（创建/更新可带 `media_ids` 同步多图）；公开 `GET /api/v1/public/footprints`（公开行程及点位 + 独立地点）、`GET /api/v1/public/footprints/{slug}`；媒体「未引用」纳入行程封面与点位图片；JSON 备份导出新增 `journeys`/`footprints`/`footprint_photos`；sitemap 新增 `/footprints` 与公开行程页。新增测试 `test_footprints_crud_public_and_media_usage`。
+- 后台：`/admin/footprints` 行程卡片 + 「去过的地方」卡片，新建/编辑行程（名称、slug、简介、起止日期、封面、公开开关），创建后跳转 `/admin/footprints/[id]`；行程详情逐个添加/编辑/删除点位、上移下移调整连线顺序；点位表单支持精确 WGS84 经纬度、具体日期、说明、多图上传/媒体库多选；侧边栏、顶栏面包屑、概览「内容入口」加入口。
+- 前台：`/footprints` 总览 + `/footprints/[slug]` 行程详情（两套主题），共享 `FootprintExplorer` / `FootprintGlobe` / `FootprintPointPhotos` / `FootprintContent`；ECharts GL 3D 地球（`echarts@6.1.0` + `echarts-gl@2.1.0`，客户端动态加载），自托管深色地球贴图与静态边界数据（`frontend/public/footprints/earth.jpg`、`map-data.json`：国界线、中国省界线、省名、主要城市标注）；行程按点位顺序用 `lines3D` 球面加密连线、`scatter3D` 点位，独立地点用金色菱形标记不连线；点击点位展示信息卡与图片灯箱；行程总览下方还有 SSR 行程卡片和独立地点卡片、详情页有 SSR 点位时间线。Flavor 顶栏/页脚、Harmony 侧栏/导航入口接通。`schema.d.ts` 已重新生成。
+- 官方地图替换（2026-12-21）：`map-data.json` 的中国国界、特别边界线（含九段线）和中国省界已替换为天地图官方行政区划数据（数据更新时间 2026-10，审图号 GS(2024)0650号，仅供地图可视化使用）；国界/省界/特别线做了拓扑拼接、简化与球面加密，`chinaBorder` 单独一层显示；全球背景轮廓仍保留 Natural Earth（非官方，仅作境外背景）。服务端 key 已保存到本地被忽略的根目录 `.env` 的 `TIANDITU_SERVER_KEY`（`.env.example` 仅有空占位，`backend/app/core/config.py` 有读取字段），运行时前端不调用天地图接口、不依赖 key。本机直连/代理访问天地图 API 正常，但频繁请求后本机 IP 被 CloudWAF 418 拦截过；地图数据由天地图云中心行政区划 GeoJSON 解码生成。经 Playwright 截图确认地球点位、路线、国界省界与城市/省名已对齐，点击点位弹窗正常、控制台无报错。另修复球面贴合与拖动：ECharts GL 内置地球网格默认缩到 0.99 半径导致边界在侧边轻微悬浮，已通过内部 globe view 将 `_earthMesh` 缩放到与数据一致的半径；旋转灵敏度改为随相机高度动态缩放（放大后降低）并降低基础灵敏度/阻尼，改善放大后的拖动跳顿；地球提示显示「地图数据：天地图 · 审图号 GS（2024）0650号」。省名/主要城市名改为按**球面切平面**投影的 DOM 标签（CSS matrix 随地球旋转倾斜/压缩，近边缘渐隐、背面隐藏），不再使用 ECharts GL 朝向相机的 billboard 标签，解决转动时半隐半显/闪烁；代码审查另修复了 WebGL 不可用时的失败兜底、窗口 resize 后保持当前视角与灵敏度、跨日期变更线行程的 `fitView` 取景、图片灯箱焦点陷阱/背景 inert/共享滚动锁与遮罩点击关闭等。
+- 未做：后台地图选点组件（高德/天地图 key 尚未接入，当前点位表单为精确经纬度输入）、省份填色、轨迹文件/高德路径导入、照片 GPS/时间、相册/文章关联、批量导入。
+- 验证：代码审查后 `uv run ruff check app tests`、`uv run pytest`（55 passed）、`npx tsc --noEmit`、`npm run lint` 均通过；此前按用户要求用 Playwright 截图检查过地球标签与交互。
+
+## 系列功能移除（2026-12-20）
+
+- 用户决定不再需要「系列/专栏」功能，改在分类中单独建分类实现。
+- 已删除：后端 `admin_series.py` 路由、`Series` 模型与所有 Series schema/字段（`posts.series_id`、`posts.series_order`、`PostCardPublic.series`、`PostDetailPublic.series_posts` 等）、`/api/v1/series*` 与 `/api/v1/public/series*` 接口、sitemap/备份导出中的系列内容；迁移 `c8f1d2e3a4b5_remove_series.py` 已升级开发库（删除 `series` 表、`posts.series_*` 列与外键索引）。
+- 前端：删除 `/admin/series`、`/series`、`/series/[slug]` 页面、`series-view.tsx`、`use-series.ts`、`SeriesNav`、主题 SeriesList/SeriesPage 组件与系列 CSS；清理文章编辑器「所属系列/系列顺序」、侧栏/顶栏/概览/导航/页脚/卡片/详情页入口；Harmony 相册页底部「全部相册」改用 `.hm-album-home`。`schema.d.ts` 已重新生成；测试 `test_series_batch_and_sorting` 改为 `test_batch_and_sorting`。书影的「剧集」类型（`ShelfKind.series`）保留。
+
+## 相册板块（2026-12-20 新增）
+
+- 数据：新表 `albums`（title/slug/description/cover_media_id/created_at/updated_at）与 `album_photos`（album_id/media_id/caption/sort_order/created_at，`(album_id, media_id)` 唯一）；照片引用媒体库 `media`，不复制文件。迁移 `b7e4a2c9d1f3_add_albums.py`（`9a4c2f1d7e3b` → 新），已 `uv run alembic upgrade head` 到开发库。
+- 后端：后台 `GET/POST /api/v1/albums`、`GET/PATCH/DELETE /api/v1/albums/{id}`、`POST /api/v1/albums/{id}/photos`（批量追加、自动跳过重复）、`PATCH/DELETE /api/v1/albums/{id}/photos/{photo_id}`（说明）、`PUT /api/v1/albums/{id}/photos/order`；公开 `GET /api/v1/public/albums`、`GET /api/v1/public/albums/{slug}`（封面优先 `cover_media_id`，否则第一张照片）。媒体「未引用」判断纳入相册封面与相册照片；JSON 备份导出新增 `albums`/`album_photos`；sitemap 新增 `/albums` 与各相册页。测试新增 `test_albums_crud_public_and_media_usage`（含 slug 超长碰撞与留空重新生成断言）。
+- 后台：`/admin/albums` 相册卡片列表（新建/编辑弹窗含封面选择、删除确认），`/admin/albums/[id]` 照片管理（多选媒体库/多图上传添加、行内编辑说明失焦保存、前移/后移、设为封面、查看大图、移除确认）；侧边栏「内容」、顶栏面包屑、概览「内容入口」加入口。
+- 前台：`/albums` 与 `/albums/[slug]`（`generateMetadata` 含封面 OG）；两套主题相册卡片 + 照片瀑布流，共享 `themes/shared/AlbumGallery.tsx` 灯箱（←/→ 切换、Esc/点遮罩关闭、说明与计数）；Flavor 顶栏/页脚新增「相册」，Harmony 侧栏「探索」新增「相册」，Harmony 侧栏/导航原有「相册」入口已接入真实页面。`schema.d.ts` 已重新生成。
+- 未做：相册排序/分组/地点等字段。
+- 代码审查修复：相册/行程照片变更后同步失效媒体库 `is_used` 缓存（删除媒体时反向失效相册/足迹缓存）；排序 mutation 用服务端返回详情立即更新缓存避免连点覆盖；照片说明改为草稿式受控并在失败时回滚；清空 slug 时发送空字符串触发重新生成；灯箱补充焦点陷阱/背景 inert/共享滚动锁。
 
 ## 本轮功能打磨（2026-12-20 第二轮，已提交并推送，待用户验收）
 
@@ -64,7 +90,7 @@
   4. 后端：`GET /api/v1/public/categories/{slug}` 额外包含直接挂在祖先（父）分类下的文章（不含兄弟分类），更新 `tests/api/test_content.py`。
   5. HarmonyHues 评审修复：浅色 `--text-4` → `#67615a`，深色 `--text-4` → `#938c84`，新增 `--primary-contrast`（深色下主色按钮用深色字）；阴影透明度减半 + 卡片 1px `--border` 实线边框；基础字号 `15px / 1.75`；断点统一到 640 / 768 / 1024；主区与右侧栏间距 `clamp(20px, 2.5vw, 32px)`。
   6. 配色第二轮（本轮最新提交）：背景/卡片去蓝改暖中性灰（浅 `#f3f1ed`、深 `#121110`），主色降饱和（浅 `#4468cb`、深 `#6f93e0`），新增 `--accent-warm` 赤陶暖色用于热门前 3 序号、标签云 `is-top`、头图「精选/置顶」徽章、置顶角标；外观主题页预览渐变同步。
-- **当前服务状态**：只有 `db` 容器运行中（`blog_wwyy-db-1` healthy）；`frontend/backend/proxy` 容器已停止；宿主机 dev 服务运行中（`uv run fastapi dev` 8000、`npm run dev` 3000，访问 `http://localhost:3000`，后台 `arya`/`123456`）；后端已热重载新代码，开发库已升级到迁移 `9a4c2f1d7e3b`。开发库 `site_settings.appearance` 当前为 `harmony`（用户已切到 HarmonyHues 验收）。生产镜像未包含两轮改动，**开发期不重建镜像、不做生产验证**，阶段结束再一次性重建。
+- **当前服务状态**：只有 `db` 容器运行中（`blog_wwyy-db-1` healthy）；`frontend/backend/proxy` 容器已停止；宿主机 dev 服务运行中（`uv run fastapi dev` 8000、`npm run dev` 3000，访问 `http://localhost:3000`，后台 `arya`/`123456`）；后端已热重载新代码，开发库已升级到迁移 `d4e7a1c9b2f6`（含相册、系列移除与足迹）。开发库 `site_settings.appearance` 当前为 `harmony`（用户已切到 HarmonyHues 验收）。生产镜像未包含两轮改动，**开发期不重建镜像、不做生产验证**，阶段结束再一次性重建。
 - **上传文件注意**：Docker 栈媒体文件在 `blog_wwyy_uploads` 卷（容器 `/data/uploads`），宿主机 dev 读取 `backend/uploads`，两者独立；本地 dev 期间上传的新图片只写入 `backend/uploads`，阶段结束启动 Compose 栈前必须同步回卷（见「开发流程」）。
 - **重要：开发库不要随意重跑 `seed_demo --reset`**。站点标题、作者名、描述等已在后台改为「微云」相关文案，头像/简介为空（前端用首字「微」回退）；重置会覆盖这些设置并重新生成演示内容。
 - **验证偏好（2026-12-20 用户再次明确收紧）**：**开发期间不要主动做任何验证**——不跑 Playwright/浏览器截图、不跑 pytest/E2E、不跑构建（`next build`/Docker build）；只改代码并说明改动，由用户自查，出现问题后用户会要求定位再排查。仅在用户明确要求验证/诊断时才运行测试或浏览器检查。
@@ -128,9 +154,9 @@
 
 ### 前台（两套主题，共用同一套公开接口与数据）
 - 主题注册表：`frontend/src/themes/registry.ts`（未知/缺省回退 `flavor`）；`site_settings.appearance = {"theme": "flavor" | "harmony"}`，在后台「外观主题」页切换；`frontend/src/themes/catalog.ts` 提供后台展示用的纯元数据。
-- 公共路由在 `frontend/src/app/(public)/`：`/`、`/post`、`/post/[slug]`、`/archives`、`/categories`、`/category/[slug]`、`/tags`、`/tag/[slug]`、`/about`（pages slug=about）、`/page/[slug]`、`/memos`、`/shelf`、`/links`、`/search`、`/footprints`（足迹占位）、`/albums`（相册占位）；根路由 `src/app/feed.xml/route.ts`、`sitemap.xml/route.ts` 代理后端 XML。`ThemeDefinition` 新增 `Footprints` / `Albums`，`ThemeShellProps` 新增 `categories`（公共布局把公开分类数组传给 Shell）。
+- 公共路由在 `frontend/src/app/(public)/`：`/`、`/post`、`/post/[slug]`、`/archives`、`/categories`、`/category/[slug]`、`/tags`、`/tag/[slug]`、`/about`（pages slug=about）、`/page/[slug]`、`/memos`、`/shelf`、`/links`、`/search`、`/footprints` 与 `/footprints/[slug]`（足迹 3D 地球与行程详情）、`/albums` 与 `/albums/[slug]`；根路由 `src/app/feed.xml/route.ts`、`sitemap.xml/route.ts` 代理后端 XML。`ThemeDefinition` 包含 `Footprints` / `FootprintJourney` / `Albums` / `AlbumDetail`，`ThemeShellProps` 新增 `categories`（公共布局把公开分类数组传给 Shell）。
 - **Flavor（复刻 are.ink）**：黑纸白字 + 朱砂红 `#ff3546`；深色默认可切浅色（`localStorage` 键 `blog-theme-mode`，`<html data-mode>`）；固定 56px 半透明顶栏、头像站名、6 项导航（博客/关于带通栏下拉二级菜单）、搜索浮层（⌘/Ctrl+K、↑↓/Enter/Esc）、移动端整屏抽屉菜单；首页通栏 Hero（`site.hero_image_url` 或推荐文章封面）、热门文章桌面四宫格 / 手机聚光灯轮播（自动轮播 + 红色进度线）、最新文章列表 + 侧栏（头像、签名、前 12 标签）；文章页沉浸题图、正文排版、代码块复制、图片灯箱、THE END、标签、点赞、推荐阅读、上下篇、评论；归档/分类/标签/闪念/书影/友链/关于/搜索页面均已实现同语言样式。
-- **HarmonyHues（复刻 biibii.cn，2026-12-20 重构为 ihewro 式左侧导航）**：暖中性灰底（浅 `#f3f1ed` / 深 `#121110`）+ 降饱和蓝主色（浅 `#4468cb` / 深 `#6f93e0`）+ 赤陶暖色装饰（`--accent-warm` 浅 `#9c4725` / 深 `#d28a63`）+ 圆角卡片与减弱后的柔和阴影/1px 实线边框；浅色默认可切深色；基础字号 15px/1.75，断点 640/768/1024。布局：左侧固定 232px 导航（品牌 + 首页/足迹/相册/归档/闪念/书影/友链/关于/分类；分类展开分类树、父分类整行切换不跳页、叶子显示计数、子分类缩进收紧）；顶部保留原悬浮点阵圆角顶栏，只放搜索框（中）、主题切换 + 登录（右），移动端顶栏带菜单按钮 + 抽屉；页脚只有版权；轮播头图 + 三栏卡片流（≤768 两列 / ≤640 两列窄间距）；右侧栏小组件顺序为 日期一言/作者卡 → 热门文章排行 → 标签云 → 最新评论（≤1024 隐藏）；文章页卡片题图 + 正文卡片 + 侧栏作者卡；足迹/相册为占位页。
+- **HarmonyHues（复刻 biibii.cn，2026-12-20 重构为 ihewro 式左侧导航）**：暖中性灰底（浅 `#f3f1ed` / 深 `#121110`）+ 降饱和蓝主色（浅 `#4468cb` / 深 `#6f93e0`）+ 赤陶暖色装饰（`--accent-warm` 浅 `#9c4725` / 深 `#d28a63`）+ 圆角卡片与减弱后的柔和阴影/1px 实线边框；浅色默认可切深色；基础字号 15px/1.75，断点 640/768/1024。布局：左侧固定 232px 导航（品牌 + 首页/足迹/相册/归档/闪念/书影/友链/关于/分类；分类展开分类树、父分类整行切换不跳页、叶子显示计数、子分类缩进收紧）；顶部保留原悬浮点阵圆角顶栏，只放搜索框（中）、主题切换 + 登录（右），移动端顶栏带菜单按钮 + 抽屉；页脚只有版权；轮播头图 + 三栏卡片流（≤768 两列 / ≤640 两列窄间距）；右侧栏小组件顺序为 日期一言/作者卡 → 热门文章排行 → 标签云 → 最新评论（≤1024 隐藏）；文章页卡片题图 + 正文卡片 + 侧栏作者卡；足迹为 3D 地球 + 行程/地点列表，相册为卡片列表 + 瀑布流灯箱。
 - 共享交互组件：`SearchOverlay`、`PublicComments`（先审后提示、一级回复、评论点赞、昵称/邮箱/网站本地记忆）、`PostLikeButton`、`PasswordGate`、`ArticleEnhancer`（代码复制、图片灯箱）。
 - **Clawd 像素小螃蟹**（`src/components/public/clawd-crab.tsx`，挂在 `(public)/layout.tsx`）：所有前台主题共用，后台不显示。Canvas 程序化像素精灵，自动扫描页面横向分割线/卡片与图片底边作为落脚面，排除顶部固定导航遮挡；随机从边缘升起，执行行走/奔跑/张望/挥手/跳跃/举牌/跳舞/思考/敲电脑/看书/晕眩等动作后沉下；视线跟随指针、靠近时挥手或逃开、点击会跳起撒彩纸、连续戳 3 次会晕；举牌文字常量 `sign="微云"`（传参自 layout）；尊重 `prefers-reduced-motion`；路由切换时销毁重建。Flavor 的存档/关于页标题线与 Harmony 的 `.hm-page-header` 补了底边线作为落脚面。
 - 日期统一按 `Asia/Shanghai` 格式化，避免 SSR/客户端水合不一致。
@@ -181,8 +207,8 @@
 - 验收截图：`.scratch/acceptance/`（68 张 PNG，桌面 1440 / 移动 390，Flavor 深/浅、HarmonyHues 浅/深，全部前台页面 + 全部后台页面 + 编辑器；由生产 Compose 栈 `http://localhost` 截取）。小螃蟹截图在 `.scratch/acceptance/crab/`（两套主题首页小螃蟹 + 举牌「微云」特写）。
 
 ### 测试与工具
-- 后端：`cd backend && uv run pytest`，共 **48 个测试通过**（2026-12-20 分类页包含父分类直挂文章改动后再次跑过；覆盖分类/标签/文章生命周期与可见性/密码/点赞/评论审核回复点赞/页面/闪念/书影/友链/设置/搜索归档/媒体上传/资料改密/概览/feed/sitemap/markdown 扩展语法）。`uv run ruff check .` 当时通过（`ty check` 在上轮通过，本轮未重跑）。
-- 前端：`npx tsc --noEmit`、`npm run lint` 在后台/Harmony 导航改造多个检查点通过（最近一次在评审配色改动之前；按用户要求之后未重跑）；`npm run build` 是上一轮结果。Playwright E2E 共 11 个上一轮通过（`e2e/admin.spec.ts` 已按新后台/文章页子导航更新，但本轮未重跑）；**尚未做生产镜像重建/Compose 栈验证（按流程留到阶段结束）**；仓库内尚无编辑器相关自动化测试。
+- 后端：`cd backend && uv run pytest`，共 **55 个测试通过**（2026-12-20 相册/足迹/系列移除改动及代码审查修复后再次跑过，含相册 slug 碰撞与留空重新生成回归断言）；`uv run ruff check app tests` 通过（`ty check` 在上轮通过，本轮未重跑）。
+- 前端：`npx tsc --noEmit`、`npm run lint` 在代码审查修复后通过；`npm run build` 是上一轮结果。Playwright E2E 共 11 个上一轮通过（本轮未重跑）；**尚未做生产镜像重建/Compose 栈验证（按流程留到阶段结束）**；仓库内尚无编辑器相关自动化测试。
 - 类型生成：后端运行后 `cd frontend && npm run generate-api`。
 - 已安装项目级 skills：`.claude/skills/fastapi`、`.claude/skills/shadcn`、`.claude/skills/frontend-design`，`skills-lock.json` 已跟踪。
 
@@ -227,7 +253,7 @@
 
 ## 后续路线（建议）
 
-- 近期：实现足迹/相册两个板块（目前占位）；继续 HarmonyHues/后台观感打磨；编辑器可按需补测试；其余打磨项见文首清单；阶段结束重建镜像并同步上传目录。
+- 近期：相册与足迹板块已上线实现，待用户验收并根据反馈调整；继续 HarmonyHues/后台观感打磨；编辑器可按需补测试；其余打磨项见文首清单；阶段结束重建镜像并同步上传目录。
 - 中期增强：文章目录（TOC）、站内统计（PV/UV）、评论邮件/更多反垃圾、更多内置主题；为管理后台主要 CRUD 与前台主题切换补充 E2E。
 - 外站参考：如需继续查看用户 Halo 站 `weiyun.xin` 的布局，先确认本机已能访问（见「本机环境注意」）再操作。
 

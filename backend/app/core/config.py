@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     SMTP_TLS: bool = True
     SMTP_SSL: bool = False
     SMTP_TIMEOUT: int = 10
+    # Used only by offline map asset generation; never expose to the frontend.
+    TIANDITU_SERVER_KEY: str | None = None
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

@@ -17,17 +17,21 @@ from sqlmodel import col, select
 from app.api.deps import CurrentUser, SessionDep
 from app.core.time import shanghai_today
 from app.models import (
+    Album,
+    AlbumPhoto,
     Category,
     Comment,
+    Footprint,
+    FootprintPhoto,
     FriendLink,
     GuestbookMessage,
+    Journey,
     Media,
     Memo,
     Page,
     Post,
     PostRevision,
     PostTag,
-    Series,
     ShelfItem,
     SiteSetting,
     Tag,
@@ -63,7 +67,6 @@ def export_json(_current_user: CurrentUser, session: SessionDep) -> Response:
         "site_settings": {row.key: row.value for row in settings_rows},
         "categories": [_row_dict(item) for item in session.exec(select(Category)).all()],
         "tags": [_row_dict(item) for item in session.exec(select(Tag)).all()],
-        "series": [_row_dict(item) for item in session.exec(select(Series)).all()],
         "posts": [
             _row_dict(post, exclude={"password_hash"})
             for post in session.exec(
@@ -87,6 +90,15 @@ def export_json(_current_user: CurrentUser, session: SessionDep) -> Response:
             _row_dict(item) for item in session.exec(select(GuestbookMessage)).all()
         ],
         "media": [_row_dict(item) for item in session.exec(select(Media)).all()],
+        "albums": [_row_dict(item) for item in session.exec(select(Album)).all()],
+        "album_photos": [
+            _row_dict(item) for item in session.exec(select(AlbumPhoto)).all()
+        ],
+        "journeys": [_row_dict(item) for item in session.exec(select(Journey)).all()],
+        "footprints": [_row_dict(item) for item in session.exec(select(Footprint)).all()],
+        "footprint_photos": [
+            _row_dict(item) for item in session.exec(select(FootprintPhoto)).all()
+        ],
     }
     filename = f"blog-wwyy-backup-{shanghai_today().strftime('%Y%m%d')}.json"
     return Response(
@@ -99,7 +111,6 @@ def export_json(_current_user: CurrentUser, session: SessionDep) -> Response:
 @router.get("/markdown.zip")
 def export_markdown(_current_user: CurrentUser, session: SessionDep) -> Response:
     categories = {item.id: item for item in session.exec(select(Category)).all()}
-    series_map = {item.id: item for item in session.exec(select(Series)).all()}
     tags_map = {item.id: item for item in session.exec(select(Tag)).all()}
     post_tags: dict[uuid.UUID, list[str]] = {}
     for link in session.exec(select(PostTag)).all():
@@ -112,7 +123,6 @@ def export_markdown(_current_user: CurrentUser, session: SessionDep) -> Response
         posts = session.exec(select(Post).order_by(col(Post.created_at))).all()
         for post in posts:
             category = categories.get(post.category_id) if post.category_id else None
-            series = series_map.get(post.series_id) if post.series_id else None
             published_iso = post.published_at.isoformat() if post.published_at else ""
             updated_iso = post.updated_at.isoformat() if post.updated_at else ""
             lines = [
@@ -124,8 +134,6 @@ def export_markdown(_current_user: CurrentUser, session: SessionDep) -> Response
                 f"published_at: {_yaml_str(published_iso)}",
                 f"updated_at: {_yaml_str(updated_iso)}",
                 f"category: {_yaml_str(category.name if category else '')}",
-                f"series: {_yaml_str(series.name if series else '')}",
-                f"series_order: {post.series_order}",
                 f"tags: {json.dumps(post_tags.get(post.id, []), ensure_ascii=False)}",
                 f"summary: {_yaml_str(post.summary or '')}",
                 "---",

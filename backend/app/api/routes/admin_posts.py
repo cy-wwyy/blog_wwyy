@@ -33,7 +33,6 @@ from app.models import (
     PostTag,
     PostUpdate,
     PostVisibility,
-    Series,
     Tag,
     utc_now,
 )
@@ -59,11 +58,6 @@ def _validate_category(session: SessionDep, category_id: uuid.UUID | None) -> No
 def _validate_cover(session: SessionDep, media_id: uuid.UUID | None) -> None:
     if media_id is not None and session.get(Media, media_id) is None:
         raise HTTPException(status_code=404, detail="封面图片不存在")
-
-
-def _validate_series(session: SessionDep, series_id: uuid.UUID | None) -> None:
-    if series_id is not None and session.get(Series, series_id) is None:
-        raise HTTPException(status_code=404, detail="系列不存在")
 
 
 def _prune_revisions(session: SessionDep, post_id: uuid.UUID) -> None:
@@ -235,7 +229,6 @@ def create_post(
     if not title:
         raise HTTPException(status_code=422, detail="标题不能为空")
     _validate_category(session, payload.category_id)
-    _validate_series(session, payload.series_id)
     _validate_cover(session, payload.cover_media_id)
     tag_ids = _validate_tags(session, payload.tag_ids)
     slug = _resolve_post_slug(session, provided=payload.slug, title=title)
@@ -250,8 +243,6 @@ def create_post(
     post = Post(
         author_id=current_user.id,
         category_id=payload.category_id,
-        series_id=payload.series_id,
-        series_order=payload.series_order,
         cover_media_id=payload.cover_media_id,
         title=title,
         slug=slug,
@@ -317,11 +308,6 @@ def update_post(
     if "category_id" in fields:
         _validate_category(session, payload.category_id)
         post.category_id = payload.category_id
-    if "series_id" in fields:
-        _validate_series(session, payload.series_id)
-        post.series_id = payload.series_id
-    if "series_order" in fields and payload.series_order is not None:
-        post.series_order = payload.series_order
     if "cover_media_id" in fields:
         _validate_cover(session, payload.cover_media_id)
         post.cover_media_id = payload.cover_media_id

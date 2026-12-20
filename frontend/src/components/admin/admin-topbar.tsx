@@ -20,10 +20,11 @@ const ROUTE_LABELS: Array<{ href: string; label: string; exact?: boolean }> = [
   { href: "/admin/notifications", label: "通知" },
   { href: "/admin/posts/new", label: "新建文章" },
   { href: "/admin/posts", label: "文章" },
-  { href: "/admin/series", label: "系列" },
   { href: "/admin/categories", label: "分类" },
   { href: "/admin/tags", label: "标签" },
   { href: "/admin/media", label: "媒体" },
+  { href: "/admin/albums", label: "相册" },
+  { href: "/admin/footprints", label: "足迹" },
   { href: "/admin/pages", label: "页面" },
   { href: "/admin/comments", label: "评论" },
   { href: "/admin/guestbook", label: "留言板" },
@@ -58,6 +59,12 @@ function getBreadcrumbs(pathname: string): BreadcrumbEntry[] {
   }
   if (pathname === "/admin/tags" || pathname.startsWith("/admin/tags/")) {
     return [{ label: "文章", href: "/admin/posts" }, { label: "标签" }];
+  }
+  if (pathname.startsWith("/admin/albums/")) {
+    return [{ label: "相册", href: "/admin/albums" }, { label: "管理相册" }];
+  }
+  if (pathname.startsWith("/admin/footprints/")) {
+    return [{ label: "足迹", href: "/admin/footprints" }, { label: "管理行程" }];
   }
   return [{ label: getCurrentLabel(pathname) }];
 }

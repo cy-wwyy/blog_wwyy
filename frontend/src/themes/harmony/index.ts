@@ -3,10 +3,12 @@ import type { ThemeDefinition } from "@/themes/types";
 import { HarmonyHome } from "./HarmonyHome";
 import {
   HarmonyAbout,
+  HarmonyAlbumDetail,
   HarmonyAlbums,
   HarmonyArchives,
   HarmonyCategories,
   HarmonyCategoryPage,
+  HarmonyFootprintJourney,
   HarmonyFootprints,
   HarmonyGuestbook,
   HarmonyLinks,
@@ -14,8 +16,6 @@ import {
   HarmonyPageView,
   HarmonyPostList,
   HarmonySearch,
-  HarmonySeriesList,
-  HarmonySeriesPage,
   HarmonyShelf,
   HarmonyTagPage,
   HarmonyTags,
@@ -45,9 +45,9 @@ export const harmonyTheme: ThemeDefinition = {
   Shelf: HarmonyShelf,
   Links: HarmonyLinks,
   Search: HarmonySearch,
-  SeriesList: HarmonySeriesList,
-  SeriesPage: HarmonySeriesPage,
   Guestbook: HarmonyGuestbook,
   Footprints: HarmonyFootprints,
+  FootprintJourney: HarmonyFootprintJourney,
   Albums: HarmonyAlbums,
+  AlbumDetail: HarmonyAlbumDetail,
 };

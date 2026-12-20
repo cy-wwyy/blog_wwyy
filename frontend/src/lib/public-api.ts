@@ -31,9 +31,14 @@ export type CommentPublic = components["schemas"]["CommentPublic"];
 export type CommentListResponse = components["schemas"]["CommentListResponse"];
 export type PostBrief = components["schemas"]["PostBrief"];
 export type PostCardPublicOrNull = PostCardPublic | null;
-export type SeriesPublic = components["schemas"]["SeriesPublic"];
-export type SeriesWithCount = components["schemas"]["SeriesWithCount"];
-export type SeriesPostsResponse = components["schemas"]["SeriesPostsResponse"];
+export type AlbumPhotoPublic = components["schemas"]["AlbumPhotoPublic"];
+export type AlbumPublic = components["schemas"]["AlbumPublic"];
+export type AlbumDetailPublic = components["schemas"]["AlbumDetailPublic"];
+export type FootprintPhotoPublic = components["schemas"]["FootprintPhotoPublic"];
+export type FootprintPublic = components["schemas"]["FootprintPublic"];
+export type JourneyDetailPublic = components["schemas"]["JourneyDetailPublic"];
+export type PublicFootprintsResponse =
+  components["schemas"]["PublicFootprintsResponse"];
 export type RandomPostResponse = components["schemas"]["RandomPostResponse"];
 export type TocItem = components["schemas"]["TocItem"];
 export type GuestbookMessagePublic = components["schemas"]["GuestbookMessagePublic"];
@@ -107,18 +112,23 @@ export function getRandomPost(): Promise<RandomPostResponse> {
   return publicApiGet<RandomPostResponse>("/public/random-post");
 }
 
-export function getSeriesList(): Promise<SeriesWithCount[]> {
-  return publicApiGet<SeriesWithCount[]>("/public/series");
+export function getAlbums(): Promise<AlbumPublic[]> {
+  return publicApiGet<AlbumPublic[]>("/public/albums");
 }
 
-export function getSeries(
-  slug: string,
-  page = 1,
-  pageSize = 20
-): Promise<SeriesPostsResponse> {
-  return publicApiGet<SeriesPostsResponse>(
-    `/public/series/${encodeURIComponent(slug)}`,
-    { query: { page, page_size: pageSize } }
+export function getAlbum(slug: string): Promise<AlbumDetailPublic> {
+  return publicApiGet<AlbumDetailPublic>(
+    `/public/albums/${encodeURIComponent(slug)}`
+  );
+}
+
+export function getFootprints(): Promise<PublicFootprintsResponse> {
+  return publicApiGet<PublicFootprintsResponse>("/public/footprints");
+}
+
+export function getFootprintJourney(slug: string): Promise<JourneyDetailPublic> {
+  return publicApiGet<JourneyDetailPublic>(
+    `/public/footprints/${encodeURIComponent(slug)}`
   );
 }
 

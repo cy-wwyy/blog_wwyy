@@ -187,8 +187,11 @@ export async function HarmonySidebar({
               随便看看
             </Link>
           ) : null}
-          <Link href="/series" className="hm-mini-link">
-            系列
+          <Link href="/footprints" className="hm-mini-link">
+            足迹
+          </Link>
+          <Link href="/albums" className="hm-mini-link">
+            相册
           </Link>
           <Link href="/guestbook" className="hm-mini-link">
             留言板

@@ -238,7 +238,7 @@ export function AdminMediaView() {
               >
                 <button
                   type="button"
-                  className="relative aspect-[4/3] overflow-hidden bg-muted"
+                  className="relative aspect-[4/3] w-full shrink-0 overflow-hidden bg-muted"
                   onClick={() => setPreview(media)}
                   aria-label={`预览 ${media.original_name}`}
                 >
@@ -246,7 +246,7 @@ export function AdminMediaView() {
                     src={media.url}
                     alt={media.original_name}
                     loading="lazy"
-                    className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                   />
                   {!media.is_used ? (
                     <Badge

@@ -4,16 +4,24 @@ import Link from "next/link";
 
 import { dateDay, dateParts, formatDate, formatDateTime } from "@/lib/format";
 import type { CategoryWithCount, ShelfItemPublic } from "@/lib/public-api";
+import { AlbumGallery } from "@/themes/shared/AlbumGallery";
 import { ArticleEnhancer } from "@/themes/shared/ArticleEnhancer";
+import {
+  FootprintJourneyContent,
+  FootprintOverviewContent,
+  journeyDateRange,
+} from "@/themes/shared/FootprintContent";
 import { Highlight } from "@/themes/shared/Highlight";
 import { Pagination } from "@/themes/shared/Pagination";
 import { PublicGuestbook } from "@/themes/shared/PublicGuestbook";
 import type {
   AboutPageProps,
+  AlbumDetailPageProps,
   AlbumsPageProps,
   ArchivesPageProps,
   CategoriesPageProps,
   CategoryPageProps,
+  FootprintJourneyPageProps,
   FootprintsPageProps,
   GuestbookPageProps,
   LinksPageProps,
@@ -21,8 +29,6 @@ import type {
   PageViewProps,
   PostListPageProps,
   SearchPageProps,
-  SeriesListPageProps,
-  SeriesPageProps,
   ShelfPageProps,
   TagPageProps,
   TagsPageProps,
@@ -547,83 +553,6 @@ export function HarmonySearch({ query, data, tags = [] }: SearchPageProps) {
   );
 }
 
-export function HarmonySeriesList({ site, data }: SeriesListPageProps) {
-  return (
-    <div className="hm-layout">
-      <div className="hm-main">
-        <PageHeader title="系列" desc="把同一主题的文章串成可以一口气读完的专栏。" />
-        {data.length === 0 ? (
-          <div className="hm-panel empty-state">还没有系列。</div>
-        ) : (
-          <div className="hm-cat-grid">
-            {data.map((series) => (
-              <article key={series.id} className="hm-cat-card">
-                <div className="hm-cat-card__head">
-                  <Link href={`/series/${series.slug}`} className="hm-cat-card__name">
-                    {series.name}
-                  </Link>
-                  <span className="hm-cat-card__count">{series.post_count} 篇</span>
-                </div>
-                {series.description ? (
-                  <p className="hm-cat-card__desc">{series.description}</p>
-                ) : null}
-                {series.latest_posts.length > 0 ? (
-                  <div className="hm-cat-card__latest">
-                    {series.latest_posts.map((post) => (
-                      <Link key={post.id} href={`/post/${post.slug}`}>
-                        {post.title}
-                      </Link>
-                    ))}
-                  </div>
-                ) : null}
-              </article>
-            ))}
-          </div>
-        )}
-      </div>
-      <HarmonySidebar site={site} showProfile />
-    </div>
-  );
-}
-
-export function HarmonySeriesPage({ site, data }: SeriesPageProps) {
-  const { series, posts } = data;
-  return (
-    <div className="hm-layout">
-      <div className="hm-main">
-        <PageHeader
-          title={series.name}
-          desc={[series.description, `共 ${posts.total} 篇文章 · 按系列顺序阅读`]
-            .filter(Boolean)
-            .join(" · ")}
-        />
-        {posts.items.length > 0 ? (
-          <div className="hm-post-grid">
-            {posts.items.map((post) => (
-              <HarmonyPostCard key={post.id} post={post} />
-            ))}
-          </div>
-        ) : (
-          <div className="hm-panel empty-state">这个系列下还没有文章。</div>
-        )}
-        <Pagination
-          page={posts.page}
-          pages={posts.pages}
-          hrefFor={(page) =>
-            page <= 1 ? `/series/${series.slug}` : `/series/${series.slug}?page=${page}`
-          }
-        />
-        <div className="hm-series-home">
-          <Link href="/series" className="hm-mini-link">
-            ← 全部系列
-          </Link>
-        </div>
-      </div>
-      <HarmonySidebar site={site} showProfile />
-    </div>
-  );
-}
-
 export function HarmonyGuestbook({ site }: GuestbookPageProps) {
   return (
     <div className="hm-layout">
@@ -636,27 +565,109 @@ export function HarmonyGuestbook({ site }: GuestbookPageProps) {
   );
 }
 
-export function HarmonyFootprints({ site }: FootprintsPageProps) {
+export function HarmonyFootprints({ site, data }: FootprintsPageProps) {
+  const journeyCount = data.journeys.length;
+  const placeCount = data.places.length;
+  const desc =
+    journeyCount + placeCount > 0
+      ? `拖动 3D 地球，看看走过的行程和去过的地方。共 ${journeyCount} 段行程、${placeCount} 个独立地点。`
+      : "拖动 3D 地球，看看走过的行程和去过的地方。";
   return (
     <div className="hm-layout">
       <div className="hm-main">
-        <PageHeader title="足迹" desc="记录去过的地方与旅途中的片段（内容筹备中）。" />
-        <div className="hm-panel">
-          <div className="empty-state">足迹板块正在筹备中，敬请期待。</div>
-        </div>
+        <PageHeader title="足迹" desc={desc} />
+        <FootprintOverviewContent data={data} />
       </div>
       <HarmonySidebar site={site} showProfile />
     </div>
   );
 }
 
-export function HarmonyAlbums({ site }: AlbumsPageProps) {
+export function HarmonyFootprintJourney({ site, data }: FootprintJourneyPageProps) {
+  const desc = [
+    data.description,
+    `${journeyDateRange(data.started_on, data.ended_on)} · ${data.point_count} 个点位`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <div className="hm-layout">
       <div className="hm-main">
-        <PageHeader title="相册" desc="收集日常生活的照片与瞬间（内容筹备中）。" />
-        <div className="hm-panel">
-          <div className="empty-state">相册板块正在筹备中，敬请期待。</div>
+        <PageHeader title={data.title} desc={desc} />
+        <FootprintJourneyContent data={data} />
+      </div>
+      <HarmonySidebar site={site} showProfile />
+    </div>
+  );
+}
+
+export function HarmonyAlbums({ site, data }: AlbumsPageProps) {
+  return (
+    <div className="hm-layout">
+      <div className="hm-main">
+        <PageHeader
+          title="相册"
+          desc={`收集日常生活的照片与瞬间，共 ${data.length} 个相册。`}
+        />
+        {data.length === 0 ? (
+          <div className="hm-panel empty-state">还没有相册。</div>
+        ) : (
+          <div className="hm-album-grid">
+            {data.map((album) => (
+              <Link key={album.id} href={`/albums/${album.slug}`} className="hm-album-card">
+                <span className="hm-album-card__cover">
+                  {album.cover_url ? (
+                    <img src={album.cover_url} alt={album.title} loading="lazy" />
+                  ) : (
+                    <span className="hm-album-card__fallback">
+                      {album.title.slice(0, 1)}
+                    </span>
+                  )}
+                  {album.photo_count > 0 ? (
+                    <span className="hm-album-card__count">{album.photo_count} 张</span>
+                  ) : null}
+                </span>
+                <span className="hm-album-card__body">
+                  <span className="hm-album-card__title">{album.title}</span>
+                  {album.description ? (
+                    <span className="hm-album-card__desc">{album.description}</span>
+                  ) : null}
+                  <span className="hm-album-card__date">{formatDate(album.created_at)}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+      <HarmonySidebar site={site} showProfile />
+    </div>
+  );
+}
+
+export function HarmonyAlbumDetail({ site, data }: AlbumDetailPageProps) {
+  return (
+    <div className="hm-layout">
+      <div className="hm-main">
+        <PageHeader
+          title={data.title}
+          desc={[
+            data.description,
+            `共 ${data.photo_count} 张照片 · ${formatDate(data.created_at)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        />
+        {data.photos.length > 0 ? (
+          <div className="hm-panel">
+            <AlbumGallery photos={data.photos} title={data.title} />
+          </div>
+        ) : (
+          <div className="hm-panel empty-state">这个相册里还没有照片。</div>
+        )}
+        <div className="hm-album-home">
+          <Link href="/albums" className="hm-mini-link">
+            ← 全部相册
+          </Link>
         </div>
       </div>
       <HarmonySidebar site={site} showProfile />

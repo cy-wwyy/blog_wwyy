@@ -20,6 +20,10 @@ from app.core.media import (
     save_media_file,
 )
 from app.models import (
+    Album,
+    AlbumPhoto,
+    FootprintPhoto,
+    Journey,
     Media,
     MediaListResponse,
     MediaPublic,
@@ -59,6 +63,18 @@ def _media_usage(session: SessionDep) -> tuple[set[uuid.UUID], set[str]]:
     for cover_id in session.exec(select(ShelfItem.cover_media_id)).all():
         if cover_id:
             used_ids.add(cover_id)
+    for cover_id in session.exec(select(Album.cover_media_id)).all():
+        if cover_id:
+            used_ids.add(cover_id)
+    for media_id in session.exec(select(AlbumPhoto.media_id)).all():
+        if media_id:
+            used_ids.add(media_id)
+    for cover_id in session.exec(select(Journey.cover_media_id)).all():
+        if cover_id:
+            used_ids.add(cover_id)
+    for media_id in session.exec(select(FootprintPhoto.media_id)).all():
+        if media_id:
+            used_ids.add(media_id)
     for content in session.exec(select(Page.content)).all():
         if content:
             text_parts.append(content)

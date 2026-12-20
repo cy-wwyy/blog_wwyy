@@ -7,8 +7,9 @@ import {
   FileTextIcon,
   FilesIcon,
   FolderTreeIcon,
+  FootprintsIcon,
   ImageIcon,
-  LayersIcon,
+  ImagesIcon,
   MessageSquareIcon,
   MessagesSquareIcon,
   PlusIcon,
@@ -52,6 +53,18 @@ const QUICK_LINKS = [
     title: "媒体",
     description: "上传图片与封面",
     icon: ImageIcon,
+  },
+  {
+    href: "/admin/albums",
+    title: "相册",
+    description: "把照片整理成相册",
+    icon: ImagesIcon,
+  },
+  {
+    href: "/admin/footprints",
+    title: "足迹",
+    description: "行程、点位与图片",
+    icon: FootprintsIcon,
   },
   {
     href: "/admin/settings",
@@ -392,7 +405,6 @@ export function AdminOverview() {
             {[
               { href: "/admin/comments", label: "评论审核", icon: MessageSquareIcon },
               { href: "/admin/guestbook", label: "留言板", icon: MessagesSquareIcon },
-              { href: "/admin/series", label: "系列", icon: LayersIcon },
               { href: "/admin/pages", label: "独立页面", icon: FilesIcon },
               { href: "/admin/memos", label: "闪念", icon: ZapIcon },
               { href: "/admin/shelf", label: "书影", icon: BookOpenIcon },

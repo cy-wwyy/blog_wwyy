@@ -10,9 +10,9 @@ import {
   HomeIcon,
   ImagesIcon,
   InfoIcon,
+  KeyRoundIcon,
   MenuIcon,
   SearchIcon,
-  UserRoundIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -269,9 +269,8 @@ export function HarmonyNav({
 
           <div className="hm-topbar__actions">
             <ThemeToggle defaultMode="light" className="hm-icon-btn" />
-            <Link href="/login" className="hm-login-btn" aria-label="登录">
-              <UserRoundIcon aria-hidden="true" />
-              <span>登录</span>
+            <Link href="/login" className="hm-icon-btn" aria-label="登录" title="登录">
+              <KeyRoundIcon aria-hidden="true" />
             </Link>
           </div>
         </div>

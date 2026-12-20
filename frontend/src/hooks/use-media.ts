@@ -74,6 +74,10 @@ export function useDeleteMedia() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: mediaKeys.all });
+      // Deleting a media row cascades album/footprint photo links and covers.
+      // Use literal key prefixes to avoid a circular import with the feature hooks.
+      queryClient.invalidateQueries({ queryKey: ["admin-albums"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-footprints"] });
     },
   });
 }

@@ -31,7 +31,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "博客",
     sub: "blog",
     isActive: (pathname) =>
-      ["/post", "/archives", "/categories", "/category", "/tags", "/tag", "/series"].some(
+      ["/post", "/archives", "/categories", "/category", "/tags", "/tag"].some(
         (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
       ),
   },
@@ -39,6 +39,16 @@ const NAV_ITEMS: NavItem[] = [
     href: "/memos",
     label: "闪念",
     isActive: (pathname) => pathname.startsWith("/memos"),
+  },
+  {
+    href: "/footprints",
+    label: "足迹",
+    isActive: (pathname) => pathname.startsWith("/footprints"),
+  },
+  {
+    href: "/albums",
+    label: "相册",
+    isActive: (pathname) => pathname.startsWith("/albums"),
   },
   {
     href: "/shelf",
@@ -343,12 +353,6 @@ export function FlavorHeader({
                   desc: `${tagCount} 个标签，常写的排在前面`,
                   internal: true,
                 },
-                {
-                  href: "/series",
-                  name: "系列",
-                  desc: "按系列连读的专栏文章",
-                  internal: true,
-                },
               ].map((link, index) => (
                 <Link
                   key={link.href}
@@ -526,7 +530,6 @@ export function FlavorHeader({
             { href: "/archives", label: "归档" },
             { href: "/categories", label: "分类" },
             { href: "/tags", label: "标签" },
-            { href: "/series", label: "系列" },
           ].map((link) => (
             <Link
               key={link.href}

@@ -4,23 +4,31 @@ import Link from "next/link";
 
 import { dateDay, dateParts, formatDate, formatDateTime } from "@/lib/format";
 import type { CategoryWithCount } from "@/lib/public-api";
+import { AlbumGallery } from "@/themes/shared/AlbumGallery";
 import { ArticleEnhancer } from "@/themes/shared/ArticleEnhancer";
+import {
+  FootprintJourneyContent,
+  FootprintOverviewContent,
+  journeyDateRange,
+} from "@/themes/shared/FootprintContent";
 import { Highlight } from "@/themes/shared/Highlight";
 import { Pagination } from "@/themes/shared/Pagination";
 import { PublicGuestbook } from "@/themes/shared/PublicGuestbook";
 import type {
   AboutPageProps,
+  AlbumDetailPageProps,
+  AlbumsPageProps,
   ArchivesPageProps,
   CategoriesPageProps,
   CategoryPageProps,
+  FootprintJourneyPageProps,
+  FootprintsPageProps,
   GuestbookPageProps,
   LinksPageProps,
   MemosPageProps,
   PageViewProps,
   PostListPageProps,
   SearchPageProps,
-  SeriesListPageProps,
-  SeriesPageProps,
   TagPageProps,
   TagsPageProps,
 } from "@/themes/types";
@@ -474,78 +482,6 @@ export function FlavorSearch({ query, data, tags = [] }: SearchPageProps) {
   );
 }
 
-export function FlavorSeriesList({ data }: SeriesListPageProps) {
-  return (
-    <div className="page-container">
-      <div className="page-header">
-        <h1 className="page-title">系列</h1>
-        <p className="page-description">把同一主题的文章串成可以一口气读完的专栏。</p>
-      </div>
-      {data.length === 0 ? (
-        <div className="empty-state">还没有系列。</div>
-      ) : (
-        <div className="series-list">
-          {data.map((series) => (
-            <article key={series.id} className="series-card">
-              <div className="series-card__head">
-                <Link href={`/series/${series.slug}`} className="series-card__name">
-                  {series.name}
-                </Link>
-                <span className="series-card__count">{series.post_count} 篇</span>
-              </div>
-              {series.description ? (
-                <p className="series-card__desc">{series.description}</p>
-              ) : null}
-              {series.latest_posts.length > 0 ? (
-                <div className="series-card__latest">
-                  {series.latest_posts.map((post) => (
-                    <Link key={post.id} href={`/post/${post.slug}`}>
-                      {post.title}
-                    </Link>
-                  ))}
-                </div>
-              ) : null}
-            </article>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function FlavorSeriesPage({ data }: SeriesPageProps) {
-  const { series, posts } = data;
-  return (
-    <div className="page-container">
-      <div className="page-header">
-        <h1 className="page-title">{series.name}</h1>
-        {series.description ? (
-          <p className="page-description">{series.description}</p>
-        ) : null}
-        <p className="page-subtitle">共 {posts.total} 篇文章 · 按系列顺序阅读</p>
-      </div>
-      <div className="post-list">
-        {posts.items.map((post) => (
-          <FlavorPostCard key={post.id} post={post} />
-        ))}
-      </div>
-      {posts.items.length === 0 ? (
-        <div className="empty-state">这个系列下还没有文章。</div>
-      ) : null}
-      <Pagination
-        page={posts.page}
-        pages={posts.pages}
-        hrefFor={(page) =>
-          page <= 1 ? `/series/${series.slug}` : `/series/${series.slug}?page=${page}`
-        }
-      />
-      <div className="series-page__home">
-        <Link href="/series">← 全部系列</Link>
-      </div>
-    </div>
-  );
-}
-
 export function FlavorGuestbook({ site }: GuestbookPageProps) {
   return (
     <div className="page-container">
@@ -558,26 +494,99 @@ export function FlavorGuestbook({ site }: GuestbookPageProps) {
   );
 }
 
-export function FlavorFootprints() {
+export function FlavorFootprints({ data }: FootprintsPageProps) {
+  const journeyCount = data.journeys.length;
+  const placeCount = data.places.length;
   return (
     <div className="page-container">
       <div className="page-header">
         <h1 className="page-title">足迹</h1>
-        <p className="page-description">记录去过的地方与旅途中的片段（内容筹备中）。</p>
+        <p className="page-description">
+          拖动 3D 地球，看看走过的行程和去过的地方。
+          {journeyCount + placeCount > 0
+            ? ` 共 ${journeyCount} 段行程、${placeCount} 个独立地点。`
+            : ""}
+        </p>
       </div>
-      <div className="empty-state">足迹板块正在筹备中，敬请期待。</div>
+      <FootprintOverviewContent data={data} />
     </div>
   );
 }
 
-export function FlavorAlbums() {
+export function FlavorFootprintJourney({ data }: FootprintJourneyPageProps) {
+  return (
+    <div className="page-container">
+      <div className="page-header">
+        <h1 className="page-title">{data.title}</h1>
+        {data.description ? (
+          <p className="page-description">{data.description}</p>
+        ) : null}
+        <p className="page-subtitle">
+          {journeyDateRange(data.started_on, data.ended_on)} · {data.point_count}{" "}
+          个点位
+        </p>
+      </div>
+      <FootprintJourneyContent data={data} />
+    </div>
+  );
+}
+
+export function FlavorAlbums({ data }: AlbumsPageProps) {
   return (
     <div className="page-container">
       <div className="page-header">
         <h1 className="page-title">相册</h1>
-        <p className="page-description">收集日常生活的照片与瞬间（内容筹备中）。</p>
+        <p className="page-description">
+          收集日常生活的照片与瞬间，共 {data.length} 个相册。
+        </p>
       </div>
-      <div className="empty-state">相册板块正在筹备中，敬请期待。</div>
+      {data.length === 0 ? (
+        <div className="empty-state">还没有相册。</div>
+      ) : (
+        <div className="album-grid">
+          {data.map((album) => (
+            <Link key={album.id} href={`/albums/${album.slug}`} className="album-card">
+              <div className="album-card__cover">
+                {album.cover_url ? (
+                  <img src={album.cover_url} alt={album.title} loading="lazy" />
+                ) : (
+                  <span className="album-card__fallback">{album.title.slice(0, 1)}</span>
+                )}
+                <span className="album-card__count">{album.photo_count} 张</span>
+              </div>
+              <div className="album-card__body">
+                <h2 className="album-card__title">{album.title}</h2>
+                {album.description ? (
+                  <p className="album-card__desc">{album.description}</p>
+                ) : null}
+                <span className="album-card__date">{formatDate(album.created_at)}</span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function FlavorAlbumDetail({ data }: AlbumDetailPageProps) {
+  return (
+    <div className="page-container">
+      <div className="page-header">
+        <h1 className="page-title">{data.title}</h1>
+        {data.description ? <p className="page-description">{data.description}</p> : null}
+        <p className="page-subtitle">
+          共 {data.photo_count} 张照片 · {formatDate(data.created_at)}
+        </p>
+      </div>
+      {data.photos.length === 0 ? (
+        <div className="empty-state">这个相册里还没有照片。</div>
+      ) : (
+        <AlbumGallery photos={data.photos} title={data.title} />
+      )}
+      <div className="album-page__home">
+        <Link href="/albums">← 全部相册</Link>
+      </div>
     </div>
   );
 }

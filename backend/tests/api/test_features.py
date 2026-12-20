@@ -118,58 +118,29 @@ def test_view_tracking_schedule_and_preview(client: TestClient, db_session: Sess
     assert client.get("/api/v1/public/posts/scheduled-post").status_code == 200
 
 
-def test_series_batch_and_sorting(client: TestClient, db_session: Session) -> None:
+def test_batch_and_sorting(client: TestClient, db_session: Session) -> None:
     _admin_setup(client, db_session)
-    created = client.post(
-        "/api/v1/series",
-        json={"name": "Python 进阶", "slug": "python", "description": "系列简介"},
-    )
-    assert created.status_code == 201, created.text
-    series = created.json()
-    duplicate = client.post(
-        "/api/v1/series", json={"name": "另一个", "slug": "python"}
-    )
-    assert duplicate.status_code == 409
-
     first = _create_post(
         client,
         title="第一篇",
-        slug="series-1",
-        series_id=series["id"],
-        series_order=2,
+        slug="batch-1",
         published_at=(datetime.now(UTC) - timedelta(days=2)).isoformat(),
     )
     second = _create_post(
         client,
         title="第二篇",
-        slug="series-2",
-        series_id=series["id"],
-        series_order=1,
+        slug="batch-2",
         published_at=(datetime.now(UTC) - timedelta(days=1)).isoformat(),
     )
     draft = _create_post(
         client,
         title="草稿篇",
-        slug="series-draft",
+        slug="batch-draft",
         status="draft",
-        series_id=series["id"],
-        series_order=0,
     )
 
     client.cookies.clear()
-    public_list = client.get("/api/v1/public/series").json()
-    assert public_list[0]["slug"] == "python"
-    assert public_list[0]["post_count"] == 2
-    assert len(public_list[0]["latest_posts"]) == 2
-    public_series = client.get("/api/v1/public/series/python").json()
-    assert [item["slug"] for item in public_series["posts"]["items"]] == [
-        "series-2",
-        "series-1",
-    ]
-    detail = client.get("/api/v1/public/posts/series-1").json()
-    assert detail["series"]["slug"] == "python"
-    assert [item["slug"] for item in detail["series_posts"]] == ["series-2", "series-1"]
-    assert client.get("/api/v1/public/posts/series-draft").status_code == 404
+    assert client.get("/api/v1/public/posts/batch-draft").status_code == 404
 
     _login(client)
     published_batch = client.post(
@@ -183,11 +154,11 @@ def test_series_batch_and_sorting(client: TestClient, db_session: Session) -> No
     by_published = client.get(
         "/api/v1/posts", params={"sort": "published", "page_size": 50}
     ).json()["items"]
-    assert [item["slug"] for item in by_published][:2] == ["series-draft", "series-2"]
+    assert [item["slug"] for item in by_published][:2] == ["batch-draft", "batch-2"]
     by_created = client.get(
         "/api/v1/posts", params={"sort": "created", "page_size": 50}
     ).json()["items"]
-    assert by_created[0]["slug"] == "series-draft"
+    assert by_created[0]["slug"] == "batch-draft"
     by_views = client.get(
         "/api/v1/posts", params={"sort": "views", "page_size": 50}
     ).json()["items"]
@@ -205,15 +176,6 @@ def test_series_batch_and_sorting(client: TestClient, db_session: Session) -> No
     )
     assert deleted.json()["updated"] == 1
     assert client.get(f"/api/v1/posts/{draft['id']}").status_code == 404
-
-    renamed = client.patch(
-        f"/api/v1/series/{series['id']}",
-        json={"name": "Python 深入", "slug": "python-deep"},
-    )
-    assert renamed.json()["name"] == "Python 深入"
-    assert renamed.json()["post_count"] == 2
-    assert client.delete(f"/api/v1/series/{series['id']}").status_code == 204
-    assert client.get(f"/api/v1/posts/{first['id']}").json()["series_id"] is None
 
 
 def test_guestbook_moderation_and_settings(client: TestClient, db_session: Session) -> None:
@@ -469,3 +431,333 @@ def test_notification_settings_export_and_random(
     )
     assert blocked_comment.status_code == 403
     assert post["id"]
+
+
+def test_albums_crud_public_and_media_usage(
+    client: TestClient, db_session: Session
+) -> None:
+    _admin_setup(client, db_session)
+
+    def upload(name: str, color: tuple[int, int, int]) -> dict:
+        buffer = io.BytesIO()
+        Image.new("RGB", (4, 3), color=color).save(buffer, format="PNG")
+        response = client.post(
+            "/api/v1/media",
+            files={"file": (name, buffer.getvalue(), "image/png")},
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    first = upload("one.png", (255, 0, 0))
+    second = upload("two.png", (0, 255, 0))
+    third = upload("three.png", (0, 0, 255))
+
+    created = client.post(
+        "/api/v1/albums",
+        json={"title": "秋日散步", "slug": "autumn-walk", "description": "周末的照片"},
+    )
+    assert created.status_code == 201, created.text
+    album = created.json()
+    assert album["photo_count"] == 0
+    assert album["cover_url"] is None
+    duplicate = client.post(
+        "/api/v1/albums", json={"title": "另一个", "slug": "autumn-walk"}
+    )
+    assert duplicate.status_code == 409
+
+    added = client.post(
+        f"/api/v1/albums/{album['id']}/photos",
+        json={"media_ids": [second["id"], first["id"], second["id"]]},
+    )
+    assert added.status_code == 200, added.text
+    detail = added.json()
+    assert [photo["media_id"] for photo in detail["photos"]] == [
+        second["id"],
+        first["id"],
+    ]
+    assert detail["photo_count"] == 2
+    assert detail["cover_url"] == second["url"]
+    photo_ids = [photo["id"] for photo in detail["photos"]]
+
+    captioned = client.patch(
+        f"/api/v1/albums/{album['id']}/photos/{photo_ids[0]}",
+        json={"caption": " 第一张 "},
+    )
+    assert captioned.status_code == 200
+    assert captioned.json()["caption"] == "第一张"
+
+    reordered = client.put(
+        f"/api/v1/albums/{album['id']}/photos/order",
+        json={"photo_ids": [photo_ids[1], photo_ids[0]]},
+    )
+    assert reordered.status_code == 200
+    assert [photo["id"] for photo in reordered.json()["photos"]] == [
+        photo_ids[1],
+        photo_ids[0],
+    ]
+    bad_order = client.put(
+        f"/api/v1/albums/{album['id']}/photos/order",
+        json={"photo_ids": [photo_ids[0]]},
+    )
+    assert bad_order.status_code == 422
+
+    updated = client.patch(
+        f"/api/v1/albums/{album['id']}",
+        json={"title": "秋日散步 2", "cover_media_id": third["id"]},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["title"] == "秋日散步 2"
+    assert updated.json()["cover_url"] == third["url"]
+
+    unused = client.get("/api/v1/media", params={"unused": True}).json()["items"]
+    assert third["id"] not in {item["id"] for item in unused}
+    used = client.get("/api/v1/media").json()["items"]
+    assert {item["id"]: item["is_used"] for item in used}[first["id"]] is True
+
+    client.cookies.clear()
+    public_albums = client.get("/api/v1/public/albums").json()
+    assert public_albums[0]["slug"] == "autumn-walk"
+    assert public_albums[0]["photo_count"] == 2
+    assert public_albums[0]["cover_url"] == third["url"]
+    public_album = client.get("/api/v1/public/albums/autumn-walk").json()
+    assert [photo["id"] for photo in public_album["photos"]] == [
+        photo_ids[1],
+        photo_ids[0],
+    ]
+    assert public_album["photos"][1]["caption"] == "第一张"
+    assert "original_name" not in public_album["photos"][0]
+    assert client.get("/api/v1/public/albums/missing").status_code == 404
+    assert "/albums/autumn-walk" in client.get("/api/v1/public/sitemap.xml").text
+
+    _login(client)
+    long_a = client.post("/api/v1/albums", json={"title": "a" * 100})
+    assert long_a.status_code == 201, long_a.text
+    long_b = client.post("/api/v1/albums", json={"title": "A" * 100})
+    assert long_b.status_code == 201, long_b.text
+    assert long_b.json()["slug"] == f"{'a' * 98}-2"
+    regenerated = client.patch(
+        f"/api/v1/albums/{album['id']}",
+        json={"title": "Autumn Walk", "slug": ""},
+    )
+    assert regenerated.status_code == 200, regenerated.text
+    assert regenerated.json()["slug"] == "autumn-walk"
+
+    removed = client.delete(f"/api/v1/albums/{album['id']}/photos/{photo_ids[1]}")
+    assert removed.status_code == 204
+    remaining = client.get(f"/api/v1/albums/{album['id']}").json()
+    assert remaining["photo_count"] == 1
+    assert remaining["photos"][0]["id"] == photo_ids[0]
+    assert client.delete(f"/api/v1/albums/{album['id']}").status_code == 204
+    assert client.get(f"/api/v1/albums/{album['id']}").status_code == 404
+    assert client.get(first["url"]).status_code == 200
+    assert client.get(third["url"]).status_code == 200
+
+    exported = client.get("/api/v1/backup/export.json").json()
+    assert "albums" in exported and "album_photos" in exported
+
+    for item in (first, second, third):
+        assert client.delete(f"/api/v1/media/{item['id']}").status_code == 204
+
+
+def test_footprints_crud_public_and_media_usage(
+    client: TestClient, db_session: Session
+) -> None:
+    _admin_setup(client, db_session)
+
+    def upload(name: str, color: tuple[int, int, int]) -> dict:
+        buffer = io.BytesIO()
+        Image.new("RGB", (4, 3), color=color).save(buffer, format="PNG")
+        response = client.post(
+            "/api/v1/media",
+            files={"file": (name, buffer.getvalue(), "image/png")},
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    first = upload("first.png", (255, 0, 0))
+    second = upload("second.png", (0, 255, 0))
+    third = upload("third.png", (0, 0, 255))
+
+    created = client.post(
+        "/api/v1/journeys",
+        json={
+            "title": "川西小环线",
+            "slug": "west-sichuan",
+            "description": "一次简短的自驾",
+            "started_on": "2026-05-01",
+            "ended_on": "2026-05-05",
+            "cover_media_id": first["id"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    journey = created.json()
+    assert journey["point_count"] == 0
+    assert journey["cover_url"] == first["url"]
+    assert journey["is_public"] is True
+
+    duplicate = client.post(
+        "/api/v1/journeys", json={"title": "另一个", "slug": "west-sichuan"}
+    )
+    assert duplicate.status_code == 409
+    bad_dates = client.post(
+        "/api/v1/journeys",
+        json={
+            "title": "日期错误",
+            "started_on": "2026-05-05",
+            "ended_on": "2026-05-01",
+        },
+    )
+    assert bad_dates.status_code == 422
+
+    point_one = client.post(
+        "/api/v1/footprints",
+        json={
+            "journey_id": journey["id"],
+            "title": "康定",
+            "lat": 30.05,
+            "lng": 101.96,
+            "visited_on": "2026-05-01",
+            "note": "出发第一天",
+            "media_ids": [second["id"], first["id"], second["id"]],
+        },
+    )
+    assert point_one.status_code == 201, point_one.text
+    first_point = point_one.json()
+    assert [photo["media_id"] for photo in first_point["photos"]] == [
+        second["id"],
+        first["id"],
+    ]
+    assert first_point["sort_order"] == 0
+
+    point_two = client.post(
+        "/api/v1/footprints",
+        json={
+            "journey_id": journey["id"],
+            "title": "新都桥",
+            "lat": 30.05,
+            "lng": 101.49,
+            "visited_on": "2026-05-02",
+            "media_ids": [third["id"]],
+        },
+    )
+    assert point_two.status_code == 201, point_two.text
+    second_point = point_two.json()
+    assert second_point["sort_order"] == 1
+
+    detail = client.get(f"/api/v1/journeys/{journey['id']}").json()
+    assert detail["point_count"] == 2
+    assert [point["title"] for point in detail["points"]] == ["康定", "新都桥"]
+
+    reordered = client.put(
+        f"/api/v1/journeys/{journey['id']}/footprints/order",
+        json={"footprint_ids": [second_point["id"], first_point["id"]]},
+    )
+    assert reordered.status_code == 200, reordered.text
+    assert [point["title"] for point in reordered.json()["points"]] == ["新都桥", "康定"]
+    bad_order = client.put(
+        f"/api/v1/journeys/{journey['id']}/footprints/order",
+        json={"footprint_ids": [first_point["id"]]},
+    )
+    assert bad_order.status_code == 422
+
+    edited = client.patch(
+        f"/api/v1/footprints/{first_point['id']}",
+        json={
+            "title": "康定城",
+            "lat": 30.06,
+            "lng": 101.97,
+            "visited_on": "2026-05-03",
+            "note": " 修改后的说明 ",
+            "media_ids": [first["id"]],
+        },
+    )
+    assert edited.status_code == 200, edited.text
+    edited_point = edited.json()
+    assert edited_point["title"] == "康定城"
+    assert edited_point["note"] == "修改后的说明"
+    assert edited_point["visited_on"] == "2026-05-03"
+    assert [photo["media_id"] for photo in edited_point["photos"]] == [first["id"]]
+
+    standalone = client.post(
+        "/api/v1/footprints",
+        json={
+            "title": "西湖",
+            "lat": 30.25,
+            "lng": 120.15,
+            "visited_on": "2026-04-01",
+            "note": "去过的地方",
+            "media_ids": [third["id"]],
+        },
+    )
+    assert standalone.status_code == 201, standalone.text
+    place = standalone.json()
+    assert place["journey_id"] is None
+    standalone_list = client.get("/api/v1/footprints").json()["items"]
+    assert [item["title"] for item in standalone_list] == ["西湖"]
+
+    private_journey = client.post(
+        "/api/v1/journeys",
+        json={"title": "私密行程", "slug": "private-journey", "is_public": False},
+    )
+    assert private_journey.status_code == 201
+    private_id = private_journey.json()["id"]
+    assert (
+        client.post(
+            "/api/v1/footprints",
+            json={
+                "journey_id": private_id,
+                "title": "秘密地点",
+                "lat": 31.0,
+                "lng": 121.0,
+                "visited_on": "2026-06-01",
+            },
+        ).status_code
+        == 201
+    )
+
+    used = {
+        item["id"]: item["is_used"] for item in client.get("/api/v1/media").json()["items"]
+    }
+    assert used[first["id"]] is True
+    assert used[second["id"]] is False
+    assert used[third["id"]] is True
+
+    client.cookies.clear()
+    public_overview = client.get("/api/v1/public/footprints").json()
+    assert [item["slug"] for item in public_overview["journeys"]] == ["west-sichuan"]
+    public_journey = public_overview["journeys"][0]
+    assert [point["title"] for point in public_journey["points"]] == ["新都桥", "康定城"]
+    assert len(public_journey["points"][1]["photos"]) == 1
+    assert "original_name" not in public_journey["points"][1]["photos"][0]
+    assert [place["title"] for place in public_overview["places"]] == ["西湖"]
+    assert public_journey["point_count"] == 2
+
+    public_detail = client.get("/api/v1/public/footprints/west-sichuan").json()
+    assert public_detail["title"] == "川西小环线"
+    assert [point["title"] for point in public_detail["points"]] == ["新都桥", "康定城"]
+    assert client.get("/api/v1/public/footprints/private-journey").status_code == 404
+    assert client.get("/api/v1/public/footprints/missing").status_code == 404
+
+    sitemap = client.get("/api/v1/public/sitemap.xml").text
+    assert "/footprints<" in sitemap
+    assert "/footprints/west-sichuan" in sitemap
+    assert "/footprints/private-journey" not in sitemap
+
+    _login(client)
+    exported = client.get("/api/v1/backup/export.json").json()
+    assert (
+        "journeys" in exported
+        and "footprints" in exported
+        and "footprint_photos" in exported
+    )
+    assert len(exported["journeys"]) == 2
+
+    assert client.delete(f"/api/v1/footprints/{place['id']}").status_code == 204
+    assert client.get(f"/api/v1/footprints/{place['id']}").status_code == 404
+    assert client.delete(f"/api/v1/journeys/{journey['id']}").status_code == 204
+    assert client.get(f"/api/v1/journeys/{journey['id']}").status_code == 404
+    assert client.get(f"/api/v1/footprints/{first_point['id']}").status_code == 404
+    assert client.get(first["url"]).status_code == 200
+
+    for item in (first, second, third):
+        assert client.delete(f"/api/v1/media/{item['id']}").status_code == 204

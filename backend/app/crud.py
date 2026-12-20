@@ -15,6 +15,9 @@ from app.core.security import hash_session_token, preview_token, verify_password
 from app.core.time import normalize_utc
 from app.models import (
     AdminSettingsPublic,
+    Album,
+    AlbumPhoto,
+    AlbumPhotoPublic,
     AppearanceSettings,
     AuthorPublic,
     AuthSession,
@@ -41,8 +44,6 @@ from app.models import (
     PostTag,
     PostView,
     PostVisibility,
-    Series,
-    SeriesPublic,
     SiteConfig,
     SiteConfigPublic,
     SiteSetting,
@@ -304,7 +305,6 @@ def build_post_cards(session: Session, posts: list[Post]) -> list[PostCardPublic
     post_ids = [post.id for post in posts]
     category_ids = list({post.category_id for post in posts if post.category_id})
     media_ids = list({post.cover_media_id for post in posts if post.cover_media_id})
-    series_ids = list({post.series_id for post in posts if post.series_id})
 
     categories = (
         {
@@ -314,21 +314,6 @@ def build_post_cards(session: Session, posts: list[Post]) -> list[PostCardPublic
             ).all()
         }
         if category_ids
-        else {}
-    )
-    series_map = (
-        {
-            series.id: SeriesPublic(
-                id=series.id,
-                name=series.name,
-                slug=series.slug,
-                description=series.description,
-            )
-            for series in session.exec(
-                select(Series).where(col(Series.id).in_(series_ids))
-            ).all()
-        }
-        if series_ids
         else {}
     )
     media_map = (
@@ -377,7 +362,6 @@ def build_post_cards(session: Session, posts: list[Post]) -> list[PostCardPublic
                 category=to_category_public(category) if category else None,
                 tags=tags_by_post.get(post.id, []),
                 like_count=like_counts.get(post.id, 0),
-                series=series_map.get(post.series_id) if post.series_id else None,
             )
         )
     return cards
@@ -402,7 +386,6 @@ def build_admin_post_item(post: Post, card: PostCardPublic) -> PostAdminListItem
         reading_minutes=card.reading_minutes,
         cover_url=card.cover_url,
         category=card.category,
-        series=card.series,
         tags=card.tags,
         published_at=card.published_at,
         is_scheduled=is_scheduled,
@@ -425,8 +408,6 @@ def build_admin_post_detail(session: Session, post: Post) -> PostAdminDetail:
         content=post.content,
         category_id=post.category_id,
         cover_media_id=post.cover_media_id,
-        series_id=post.series_id,
-        series_order=post.series_order,
         preview_token=preview_token(post.id),
     )
 
@@ -673,3 +654,45 @@ def build_admin_comments(session: Session, comments: list[Comment]) -> list[Comm
             )
         )
     return items
+
+
+def _album_photo_order() -> tuple:
+    return (
+        col(AlbumPhoto.sort_order).asc(),
+        col(AlbumPhoto.created_at).asc(),
+        col(AlbumPhoto.id).asc(),
+    )
+
+
+def build_album_photos(session: Session, album_id: uuid.UUID) -> list[AlbumPhotoPublic]:
+    rows = session.exec(
+        select(AlbumPhoto, Media)
+        .join(Media, col(AlbumPhoto.media_id) == col(Media.id))
+        .where(col(AlbumPhoto.album_id) == album_id)
+        .order_by(*_album_photo_order())
+    ).all()
+    return [
+        AlbumPhotoPublic(
+            id=photo.id,
+            url=build_media_url(media.storage_key) or "",
+            width=media.width,
+            height=media.height,
+            caption=photo.caption,
+        )
+        for photo, media in rows
+    ]
+
+
+def album_cover_url(session: Session, album: Album) -> str | None:
+    if album.cover_media_id:
+        cover = session.get(Media, album.cover_media_id)
+        if cover is not None:
+            return build_media_url(cover.storage_key)
+    first = session.exec(
+        select(Media)
+        .join(AlbumPhoto, col(AlbumPhoto.media_id) == col(Media.id))
+        .where(col(AlbumPhoto.album_id) == album.id)
+        .order_by(*_album_photo_order())
+        .limit(1)
+    ).first()
+    return build_media_url(first.storage_key) if first else None

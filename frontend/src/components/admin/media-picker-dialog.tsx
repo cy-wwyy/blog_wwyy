@@ -125,7 +125,7 @@ export function MediaPickerDialog({
                   key={media.id}
                   type="button"
                   className={cn(
-                    "group relative aspect-[4/3] overflow-hidden rounded-xl border bg-muted transition-colors",
+                    "group relative aspect-[4/3] w-full overflow-hidden rounded-xl border bg-muted transition-colors",
                     selected ? "border-primary ring-2 ring-primary/40" : "hover:border-primary/50"
                   )}
                   onClick={() => {
@@ -137,7 +137,7 @@ export function MediaPickerDialog({
                   <img
                     src={media.url}
                     alt={media.original_name}
-                    className="size-full object-cover"
+                    className="absolute inset-0 size-full object-cover"
                     loading="lazy"
                   />
                   {selected ? (

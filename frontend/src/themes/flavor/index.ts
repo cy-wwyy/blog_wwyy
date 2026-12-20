@@ -4,10 +4,12 @@ import { FlavorHome } from "./FlavorHome";
 import { FlavorPostDetail } from "./FlavorPostDetail";
 import {
   FlavorAbout,
+  FlavorAlbumDetail,
   FlavorAlbums,
   FlavorArchives,
   FlavorCategories,
   FlavorCategoryPage,
+  FlavorFootprintJourney,
   FlavorFootprints,
   FlavorGuestbook,
   FlavorLinks,
@@ -15,8 +17,6 @@ import {
   FlavorPageView,
   FlavorPostList,
   FlavorSearch,
-  FlavorSeriesList,
-  FlavorSeriesPage,
   FlavorTagPage,
   FlavorTags,
 } from "./FlavorPages";
@@ -45,9 +45,9 @@ export const flavorTheme: ThemeDefinition = {
   Shelf: FlavorShelf,
   Links: FlavorLinks,
   Search: FlavorSearch,
-  SeriesList: FlavorSeriesList,
-  SeriesPage: FlavorSeriesPage,
   Guestbook: FlavorGuestbook,
   Footprints: FlavorFootprints,
+  FootprintJourney: FlavorFootprintJourney,
   Albums: FlavorAlbums,
+  AlbumDetail: FlavorAlbumDetail,
 };

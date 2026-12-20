@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Index, Text
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Index, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import CHAR, JSONB
 from sqlmodel import Field, SQLModel
 
@@ -180,16 +180,67 @@ class PostBrief(SQLModel):
     slug: str
 
 
-class SeriesPublic(SQLModel):
+class AlbumPhotoPublic(SQLModel):
     id: uuid.UUID
-    name: str
+    url: str
+    width: int | None = None
+    height: int | None = None
+    caption: str | None = None
+
+
+class AlbumPublic(SQLModel):
+    id: uuid.UUID
+    title: str
     slug: str
     description: str | None = None
+    cover_url: str | None = None
+    photo_count: int = 0
+    created_at: datetime
 
 
-class SeriesWithCount(SeriesPublic):
-    post_count: int = 0
-    latest_posts: list[PostBrief] = []
+class AlbumDetailPublic(AlbumPublic):
+    updated_at: datetime
+    photos: list[AlbumPhotoPublic] = []
+
+
+class FootprintPhotoPublic(SQLModel):
+    id: uuid.UUID
+    url: str
+    width: int | None = None
+    height: int | None = None
+
+
+class FootprintPublic(SQLModel):
+    id: uuid.UUID
+    journey_id: uuid.UUID | None = None
+    title: str
+    lat: float
+    lng: float
+    visited_on: date
+    note: str | None = None
+    sort_order: int = 0
+    photos: list[FootprintPhotoPublic] = []
+
+
+class JourneyPublic(SQLModel):
+    id: uuid.UUID
+    title: str
+    slug: str
+    description: str | None = None
+    started_on: date | None = None
+    ended_on: date | None = None
+    cover_url: str | None = None
+    point_count: int = 0
+    created_at: datetime
+
+
+class JourneyDetailPublic(JourneyPublic):
+    points: list[FootprintPublic] = []
+
+
+class PublicFootprintsResponse(SQLModel):
+    journeys: list[JourneyDetailPublic] = []
+    places: list[FootprintPublic] = []
 
 
 class CategoryWithCount(CategoryPublic):
@@ -216,7 +267,6 @@ class PostCardPublic(SQLModel):
     category: CategoryPublic | None = None
     tags: list[TagPublic] = []
     like_count: int = 0
-    series: SeriesPublic | None = None
 
 
 class PostNavItem(SQLModel):
@@ -232,7 +282,6 @@ class PostDetailPublic(PostCardPublic):
     liked: bool = False
     updated_at: datetime | None = None
     toc: list[TocItem] = []
-    series_posts: list[PostBrief] = []
     prev: PostNavItem | None = None
     next: PostNavItem | None = None
     related: list[PostCardPublic] = []
@@ -289,11 +338,6 @@ class PostListResponse(SQLModel):
     page: int
     page_size: int
     pages: int
-
-
-class SeriesPostsResponse(SQLModel):
-    series: SeriesPublic
-    posts: PostListResponse
 
 
 class ArchiveMonth(SQLModel):
@@ -479,8 +523,6 @@ class PostCreate(SQLModel):
     visibility: PostVisibility = PostVisibility.PUBLIC
     is_pinned: bool = False
     category_id: uuid.UUID | None = None
-    series_id: uuid.UUID | None = None
-    series_order: int = 0
     tag_ids: list[uuid.UUID] = []
     cover_media_id: uuid.UUID | None = None
     published_at: datetime | None = None
@@ -496,8 +538,6 @@ class PostUpdate(SQLModel):
     visibility: PostVisibility | None = None
     is_pinned: bool | None = None
     category_id: uuid.UUID | None = None
-    series_id: uuid.UUID | None = None
-    series_order: int | None = None
     tag_ids: list[uuid.UUID] | None = None
     cover_media_id: uuid.UUID | None = None
     published_at: datetime | None = None
@@ -527,26 +567,137 @@ class PostRevisionListResponse(SQLModel):
     total: int = 0
 
 
-class SeriesCreate(SQLModel):
-    name: str = Field(min_length=1, max_length=100)
+class AlbumCreate(SQLModel):
+    title: str = Field(min_length=1, max_length=100)
     slug: str | None = Field(default=None, max_length=100)
     description: str | None = None
+    cover_media_id: uuid.UUID | None = None
 
 
-class SeriesUpdate(SQLModel):
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+class AlbumUpdate(SQLModel):
+    title: str | None = Field(default=None, min_length=1, max_length=100)
     slug: str | None = Field(default=None, max_length=100)
     description: str | None = None
+    cover_media_id: uuid.UUID | None = None
 
 
-class SeriesAdminRead(SeriesPublic):
-    post_count: int = 0
+class AlbumPhotoAdminRead(AlbumPhotoPublic):
+    album_id: uuid.UUID
+    media_id: uuid.UUID
+    original_name: str
+    sort_order: int = 0
+    created_at: datetime
+
+
+class AlbumAdminRead(AlbumPublic):
+    cover_media_id: uuid.UUID | None = None
+    updated_at: datetime
+
+
+class AlbumAdminDetail(AlbumAdminRead):
+    photos: list[AlbumPhotoAdminRead] = []
+
+
+class AlbumListResponse(SQLModel):
+    items: list[AlbumAdminRead]
+
+
+class AlbumPhotosAdd(SQLModel):
+    media_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
+
+
+class AlbumPhotoUpdate(SQLModel):
+    caption: str | None = Field(default=None, max_length=200)
+
+
+class AlbumPhotoOrder(SQLModel):
+    photo_ids: list[uuid.UUID] = Field(max_length=500)
+
+
+class JourneyCreate(SQLModel):
+    title: str = Field(min_length=1, max_length=100)
+    slug: str | None = Field(default=None, max_length=100)
+    description: str | None = Field(default=None, max_length=2000)
+    started_on: date | None = None
+    ended_on: date | None = None
+    cover_media_id: uuid.UUID | None = None
+    is_public: bool = True
+
+
+class JourneyUpdate(SQLModel):
+    title: str | None = Field(default=None, min_length=1, max_length=100)
+    slug: str | None = Field(default=None, max_length=100)
+    description: str | None = Field(default=None, max_length=2000)
+    started_on: date | None = None
+    ended_on: date | None = None
+    cover_media_id: uuid.UUID | None = None
+    is_public: bool | None = None
+
+
+class JourneyAdminRead(JourneyPublic):
+    cover_media_id: uuid.UUID | None = None
+    is_public: bool = True
+    updated_at: datetime
+
+
+class JourneyAdminDetail(JourneyAdminRead):
+    points: list[FootprintAdminRead] = []
+
+
+class JourneyListResponse(SQLModel):
+    items: list[JourneyAdminRead]
+
+
+class FootprintPhotoAdminRead(FootprintPhotoPublic):
+    footprint_id: uuid.UUID
+    media_id: uuid.UUID
+    original_name: str
+    sort_order: int = 0
+    created_at: datetime
+
+
+class FootprintAdminRead(SQLModel):
+    id: uuid.UUID
+    journey_id: uuid.UUID | None = None
+    title: str
+    lat: float
+    lng: float
+    visited_on: date
+    note: str | None = None
+    sort_order: int = 0
+    photos: list[FootprintPhotoAdminRead] = []
     created_at: datetime
     updated_at: datetime
 
 
-class SeriesListResponse(SQLModel):
-    items: list[SeriesAdminRead]
+class FootprintListResponse(SQLModel):
+    items: list[FootprintAdminRead] = []
+
+
+class FootprintCreate(SQLModel):
+    journey_id: uuid.UUID | None = None
+    title: str = Field(min_length=1, max_length=100)
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+    visited_on: date
+    note: str | None = Field(default=None, max_length=2000)
+    media_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
+
+
+class FootprintUpdate(SQLModel):
+    title: str | None = Field(default=None, min_length=1, max_length=100)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
+    visited_on: date | None = None
+    note: str | None = Field(default=None, max_length=2000)
+    media_ids: list[uuid.UUID] | None = Field(default=None, max_length=50)
+
+
+class FootprintOrder(SQLModel):
+    footprint_ids: list[uuid.UUID] = Field(max_length=1000)
+
+
+JourneyAdminDetail.model_rebuild()
 
 
 class PostAdminListItem(SQLModel):
@@ -561,7 +712,6 @@ class PostAdminListItem(SQLModel):
     reading_minutes: int
     cover_url: str | None = None
     category: CategoryPublic | None = None
-    series: SeriesPublic | None = None
     tags: list[TagPublic] = []
     published_at: datetime | None = None
     is_scheduled: bool = False
@@ -574,8 +724,6 @@ class PostAdminDetail(PostAdminListItem):
     content: str
     category_id: uuid.UUID | None = None
     cover_media_id: uuid.UUID | None = None
-    series_id: uuid.UUID | None = None
-    series_order: int = 0
     preview_token: str | None = None
 
 
@@ -909,21 +1057,6 @@ class Tag(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
 
 
-class Series(SQLModel, table=True):
-    __tablename__ = "series"
-
-    id: uuid.UUID = Field(default_factory=uuid.uuid7, primary_key=True)
-    name: str = Field(max_length=100, unique=True)
-    slug: str = Field(max_length=100, unique=True)
-    description: str | None = Field(default=None, sa_type=Text)
-    created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
-    updated_at: datetime = Field(
-        default_factory=utc_now,
-        sa_type=DateTime(timezone=True),
-        sa_column_kwargs={"onupdate": utc_now},
-    )
-
-
 class Media(SQLModel, table=True):
     __tablename__ = "media"
 
@@ -935,6 +1068,102 @@ class Media(SQLModel, table=True):
     size_bytes: int = Field(sa_type=BigInteger)
     width: int | None = Field(default=None)
     height: int | None = Field(default=None)
+    created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+
+
+class Album(SQLModel, table=True):
+    __tablename__ = "albums"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid7, primary_key=True)
+    title: str = Field(max_length=100, unique=True)
+    slug: str = Field(max_length=100, unique=True)
+    description: str | None = Field(default=None, sa_type=Text)
+    cover_media_id: uuid.UUID | None = Field(
+        default=None, foreign_key="media.id", ondelete="SET NULL", index=True
+    )
+    created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+    updated_at: datetime = Field(
+        default_factory=utc_now,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"onupdate": utc_now},
+    )
+
+
+class AlbumPhoto(SQLModel, table=True):
+    __tablename__ = "album_photos"
+    __table_args__ = (
+        UniqueConstraint("album_id", "media_id", name="uq_album_photos_album_media"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid7, primary_key=True)
+    album_id: uuid.UUID = Field(
+        foreign_key="albums.id", ondelete="CASCADE", index=True
+    )
+    media_id: uuid.UUID = Field(foreign_key="media.id", ondelete="CASCADE", index=True)
+    caption: str | None = Field(default=None, max_length=200)
+    sort_order: int = Field(default=0)
+    created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+
+
+class Journey(SQLModel, table=True):
+    __tablename__ = "journeys"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid7, primary_key=True)
+    title: str = Field(max_length=100)
+    slug: str = Field(max_length=100, unique=True)
+    description: str | None = Field(default=None, sa_type=Text)
+    started_on: date | None = Field(default=None)
+    ended_on: date | None = Field(default=None)
+    cover_media_id: uuid.UUID | None = Field(
+        default=None, foreign_key="media.id", ondelete="SET NULL", index=True
+    )
+    is_public: bool = Field(default=True, index=True)
+    created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+    updated_at: datetime = Field(
+        default_factory=utc_now,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"onupdate": utc_now},
+    )
+
+
+class Footprint(SQLModel, table=True):
+    __tablename__ = "footprints"
+    __table_args__ = (
+        Index("ix_footprints_journey_order", "journey_id", "sort_order"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid7, primary_key=True)
+    journey_id: uuid.UUID | None = Field(
+        default=None, foreign_key="journeys.id", ondelete="CASCADE", index=True
+    )
+    title: str = Field(max_length=100)
+    lat: float
+    lng: float
+    visited_on: date
+    note: str | None = Field(default=None, sa_type=Text)
+    sort_order: int = Field(default=0)
+    created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+    updated_at: datetime = Field(
+        default_factory=utc_now,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"onupdate": utc_now},
+    )
+
+
+class FootprintPhoto(SQLModel, table=True):
+    __tablename__ = "footprint_photos"
+    __table_args__ = (
+        UniqueConstraint(
+            "footprint_id", "media_id", name="uq_footprint_photos_footprint_media"
+        ),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid7, primary_key=True)
+    footprint_id: uuid.UUID = Field(
+        foreign_key="footprints.id", ondelete="CASCADE", index=True
+    )
+    media_id: uuid.UUID = Field(foreign_key="media.id", ondelete="CASCADE", index=True)
+    sort_order: int = Field(default=0)
     created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
 
 
@@ -954,10 +1183,6 @@ class Post(SQLModel, table=True):
     category_id: uuid.UUID | None = Field(
         default=None, foreign_key="categories.id", ondelete="SET NULL", index=True
     )
-    series_id: uuid.UUID | None = Field(
-        default=None, foreign_key="series.id", ondelete="SET NULL", index=True
-    )
-    series_order: int = Field(default=0)
     cover_media_id: uuid.UUID | None = Field(
         default=None, foreign_key="media.id", ondelete="SET NULL", index=True
     )

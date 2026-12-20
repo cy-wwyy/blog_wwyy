@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import {
-  getSeries,
+  getFootprintJourney,
   getSiteConfig,
   PublicApiError,
-  type SeriesPostsResponse,
+  type JourneyDetailPublic,
   type SiteConfigPublic,
 } from "@/lib/public-api";
 import { resolveTheme } from "@/themes/registry";
@@ -19,40 +19,40 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   try {
-    const data = await getSeries(decodeURIComponent(slug));
+    const data = await getFootprintJourney(decodeURIComponent(slug));
+    const cover =
+      data.cover_url ??
+      data.points.flatMap((point) => point.photos)[0]?.url ??
+      undefined;
     return {
-      title: data.series.name,
-      description: data.series.description ?? `系列「${data.series.name}」`,
-      alternates: { canonical: `/series/${data.series.slug}` },
+      title: data.title,
+      description: data.description ?? `足迹「${data.title}」`,
+      alternates: { canonical: `/footprints/${data.slug}` },
+      openGraph: cover ? { images: [cover] } : undefined,
     };
   } catch {
-    return { title: "系列" };
+    return { title: "足迹" };
   }
 }
 
-export default async function SeriesPage({
+export default async function FootprintJourneyPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ page?: string }>;
 }) {
   const { slug } = await params;
-  const { page: pageParam } = await searchParams;
-  const parsed = Number.parseInt(pageParam ?? "1", 10);
-  const page = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
   let site: SiteConfigPublic;
-  let data: SeriesPostsResponse;
+  let data: JourneyDetailPublic;
   try {
     [site, data] = await Promise.all([
       getSiteConfig(),
-      getSeries(decodeURIComponent(slug), page, 20),
+      getFootprintJourney(decodeURIComponent(slug)),
     ]);
   } catch (error) {
     if (error instanceof PublicApiError && error.status === 404) notFound();
     throw error;
   }
   const theme = resolveTheme(site.appearance.theme);
-  const View = theme.SeriesPage;
+  const View = theme.FootprintJourney;
   return <View site={site} data={data} />;
 }

@@ -69,7 +69,6 @@ import {
   type PostRevision,
   type PostUpdate,
 } from "@/hooks/use-posts";
-import { useAdminSeries } from "@/hooks/use-series";
 import {
   useAdminCategories,
   useAdminTags,
@@ -111,8 +110,6 @@ interface FormSnapshotFields {
   visibility: PostVisibility;
   isPinned: boolean;
   categoryId: string;
-  seriesId: string;
-  seriesOrder: string;
   publishedAt: string;
   tagIds: string[];
   coverId: string | null;
@@ -134,8 +131,6 @@ const EMPTY_FORM_SNAPSHOT = formSnapshotOf({
   visibility: "public",
   isPinned: false,
   categoryId: "none",
-  seriesId: "none",
-  seriesOrder: "0",
   publishedAt: "",
   tagIds: [],
   coverId: null,
@@ -193,7 +188,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   const postQuery = useAdminPost(postId);
   const categoriesQuery = useAdminCategories();
   const tagsQuery = useAdminTags();
-  const seriesQuery = useAdminSeries();
   const createPost = useCreatePost();
   const updatePost = useUpdatePost(postId ?? "");
   const createTag = useCreateTag();
@@ -220,8 +214,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   const [visibility, setVisibility] = useState<PostVisibility>("public");
   const [isPinned, setIsPinned] = useState(false);
   const [categoryId, setCategoryId] = useState("none");
-  const [seriesId, setSeriesId] = useState("none");
-  const [seriesOrder, setSeriesOrder] = useState("0");
   const [publishedAtInput, setPublishedAtInput] = useState("");
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [coverId, setCoverId] = useState<string | null>(null);
@@ -247,8 +239,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   const applyPostDetail = useCallback((data: PostAdminDetail) => {
     const nextStatus: PostStatus = data.status === "published" ? "published" : "draft";
     const nextCategoryId = data.category_id ?? "none";
-    const nextSeriesId = data.series_id ?? "none";
-    const nextSeriesOrder = String(data.series_order ?? 0);
     const nextPublishedAt = isoToShanghaiInput(data.published_at);
     const nextTagIds = data.tags.map((tag) => tag.id);
     const nextCoverId = data.cover_media_id ?? null;
@@ -264,8 +254,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     setVisibility(data.visibility);
     setIsPinned(data.is_pinned);
     setCategoryId(nextCategoryId);
-    setSeriesId(nextSeriesId);
-    setSeriesOrder(nextSeriesOrder);
     setPublishedAtInput(nextPublishedAt);
     setTagIds(nextTagIds);
     setCoverId(nextCoverId);
@@ -283,8 +271,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
         visibility: data.visibility,
         isPinned: data.is_pinned,
         categoryId: nextCategoryId,
-        seriesId: nextSeriesId,
-        seriesOrder: nextSeriesOrder,
         publishedAt: nextPublishedAt,
         tagIds: nextTagIds,
         coverId: nextCoverId,
@@ -329,12 +315,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
             setCategoryId(
               typeof draft.categoryId === "string" ? draft.categoryId : "none"
             );
-            setSeriesId(
-              typeof draft.seriesId === "string" ? draft.seriesId : "none"
-            );
-            setSeriesOrder(
-              typeof draft.seriesOrder === "string" ? draft.seriesOrder : "0"
-            );
             setPublishedAtInput(
               typeof draft.publishedAt === "string" ? draft.publishedAt : ""
             );
@@ -368,7 +348,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     [categoriesQuery.data]
   );
   const tags = tagsQuery.data ?? [];
-  const seriesOptions = seriesQuery.data ?? [];
   const previewHref =
     isEditing && postId && postQuery.data?.preview_token
       ? `/preview/${postId}?token=${encodeURIComponent(postQuery.data.preview_token)}`
@@ -382,8 +361,8 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   const prePublishWarnings: string[] = [];
   if (!summary.trim()) prePublishWarnings.push("未填写摘要，列表将自动截取正文开头");
   if (!coverId) prePublishWarnings.push("未选择封面图");
-  if (categoryId === "none" && seriesId === "none") {
-    prePublishWarnings.push("未选择分类或系列");
+  if (categoryId === "none") {
+    prePublishWarnings.push("未选择分类");
   }
   if (tagIds.length === 0) prePublishWarnings.push("未添加标签");
 
@@ -397,8 +376,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
         visibility,
         isPinned,
         categoryId,
-        seriesId,
-        seriesOrder,
         publishedAt: publishedAtInput,
         tagIds,
         coverId,
@@ -411,8 +388,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
       visibility,
       isPinned,
       categoryId,
-      seriesId,
-      seriesOrder,
       publishedAtInput,
       tagIds,
       coverId,
@@ -453,7 +428,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
         tagIds.length > 0 ||
         coverId ||
         categoryId !== "none" ||
-        seriesId !== "none" ||
         publishedAtInput
     );
     if (!hasDraft) {
@@ -475,8 +449,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
           visibility,
           isPinned,
           categoryId,
-          seriesId,
-          seriesOrder,
           publishedAt: publishedAtInput,
           tagIds,
         };
@@ -500,8 +472,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     visibility,
     isPinned,
     categoryId,
-    seriesId,
-    seriesOrder,
     publishedAtInput,
     tagIds,
     coverId,
@@ -529,8 +499,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
         visibility,
         is_pinned: isPinned,
         category_id: categoryId === "none" ? null : categoryId,
-        series_id: seriesId === "none" ? null : seriesId,
-        series_order: Number.parseInt(seriesOrder, 10) || 0,
         published_at: shanghaiInputToIso(publishedAtInput),
         tag_ids: tagIds,
         cover_media_id: coverId,
@@ -547,8 +515,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
               visibility,
               isPinned,
               categoryId,
-              seriesId,
-              seriesOrder,
               publishedAt: publishedAtInput,
               tagIds,
               coverId,
@@ -585,8 +551,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     visibility,
     isPinned,
     categoryId,
-    seriesId,
-    seriesOrder,
     publishedAtInput,
     tagIds,
     coverId,
@@ -633,8 +597,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
       visibility,
       is_pinned: isPinned,
       category_id: categoryId === "none" ? null : categoryId,
-      series_id: seriesId === "none" ? null : seriesId,
-      series_order: Number.parseInt(seriesOrder, 10) || 0,
       published_at: shanghaiInputToIso(publishedAtInput),
       tag_ids: tagIds,
       cover_media_id: coverId,
@@ -668,8 +630,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
             visibility,
             isPinned,
             categoryId,
-            seriesId,
-            seriesOrder,
             publishedAt: nextPublishedAt,
             tagIds,
             coverId,
@@ -1077,46 +1037,6 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
                       </SelectContent>
                     </Select>
                   </Field>
-                  <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
-                    <Field>
-                      <FieldLabel>所属系列</FieldLabel>
-                      <Select
-                        value={seriesId}
-                        onValueChange={(value) => setSeriesId(String(value ?? "none"))}
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue>
-                            {seriesId === "none"
-                              ? "不加入系列"
-                              : (seriesOptions.find((item) => item.id === seriesId)?.name ??
-                                "不加入系列")}
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectGroup>
-                            <SelectItem value="none">不加入系列</SelectItem>
-                            {seriesOptions.map((item) => (
-                              <SelectItem key={item.id} value={item.id}>
-                                {item.name}
-                              </SelectItem>
-                            ))}
-                          </SelectGroup>
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="post-series-order">系列顺序</FieldLabel>
-                      <Input
-                        id="post-series-order"
-                        type="number"
-                        min={0}
-                        value={seriesOrder}
-                        disabled={seriesId === "none"}
-                        onChange={(event) => setSeriesOrder(event.target.value)}
-                      />
-                    </Field>
-                  </div>
-                  <FieldDescription>系列内按顺序从小到大排列，可在「系列」页面维护系列。</FieldDescription>
                   <Field>
                     <FieldLabel htmlFor="post-password">访问密码</FieldLabel>
                     <Input

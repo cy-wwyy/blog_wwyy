@@ -430,15 +430,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/public/series": {
+    "/api/v1/public/albums": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Public Series */
-        get: operations["list_public_series_api_v1_public_series_get"];
+        /** List Public Albums */
+        get: operations["list_public_albums_api_v1_public_albums_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -447,15 +447,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/public/series/{slug}": {
+    "/api/v1/public/albums/{slug}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Public Series */
-        get: operations["get_public_series_api_v1_public_series__slug__get"];
+        /** Get Public Album */
+        get: operations["get_public_album_api_v1_public_albums__slug__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/footprints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Public Footprints */
+        get: operations["list_public_footprints_api_v1_public_footprints_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/footprints/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Public Journey */
+        get: operations["get_public_journey_api_v1_public_footprints__slug__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -865,25 +899,78 @@ export interface paths {
         patch: operations["update_tag_api_v1_tags__tag_id__patch"];
         trace?: never;
     };
-    "/api/v1/series": {
+    "/api/v1/albums": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Series */
-        get: operations["list_series_api_v1_series_get"];
+        /** List Albums */
+        get: operations["list_albums_api_v1_albums_get"];
         put?: never;
-        /** Create Series */
-        post: operations["create_series_api_v1_series_post"];
+        /** Create Album */
+        post: operations["create_album_api_v1_albums_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/series/{series_id}": {
+    "/api/v1/albums/{album_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Album */
+        get: operations["get_album_api_v1_albums__album_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Album */
+        delete: operations["delete_album_api_v1_albums__album_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Album */
+        patch: operations["update_album_api_v1_albums__album_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/albums/{album_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Album Photos */
+        post: operations["add_album_photos_api_v1_albums__album_id__photos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/albums/{album_id}/photos/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Reorder Album Photos */
+        put: operations["reorder_album_photos_api_v1_albums__album_id__photos_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/albums/{album_id}/photos/{photo_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -893,12 +980,103 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete Series */
-        delete: operations["delete_series_api_v1_series__series_id__delete"];
+        /** Delete Album Photo */
+        delete: operations["delete_album_photo_api_v1_albums__album_id__photos__photo_id__delete"];
         options?: never;
         head?: never;
-        /** Update Series */
-        patch: operations["update_series_api_v1_series__series_id__patch"];
+        /** Update Album Photo */
+        patch: operations["update_album_photo_api_v1_albums__album_id__photos__photo_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/journeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Journeys */
+        get: operations["list_journeys_api_v1_journeys_get"];
+        put?: never;
+        /** Create Journey */
+        post: operations["create_journey_api_v1_journeys_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/journeys/{journey_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Journey */
+        get: operations["get_journey_api_v1_journeys__journey_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Journey */
+        delete: operations["delete_journey_api_v1_journeys__journey_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Journey */
+        patch: operations["update_journey_api_v1_journeys__journey_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/journeys/{journey_id}/footprints/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Reorder Journey Points */
+        put: operations["reorder_journey_points_api_v1_journeys__journey_id__footprints_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/footprints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Standalone Footprints */
+        get: operations["list_standalone_footprints_api_v1_footprints_get"];
+        put?: never;
+        /** Create Footprint */
+        post: operations["create_footprint_api_v1_footprints_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/footprints/{footprint_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Footprint */
+        get: operations["get_footprint_api_v1_footprints__footprint_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Footprint */
+        delete: operations["delete_footprint_api_v1_footprints__footprint_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Footprint */
+        patch: operations["update_footprint_api_v1_footprints__footprint_id__patch"];
         trace?: never;
     };
     "/api/v1/pages": {
@@ -1281,6 +1459,235 @@ export interface components {
             author: components["schemas"]["AuthorPublic"];
             notifications: components["schemas"]["NotificationSettings"];
         };
+        /** AlbumAdminDetail */
+        AlbumAdminDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Slug */
+            slug: string;
+            /** Description */
+            description?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
+            /**
+             * Photo Count
+             * @default 0
+             */
+            photo_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Cover Media Id */
+            cover_media_id?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Photos
+             * @default []
+             */
+            photos: components["schemas"]["AlbumPhotoAdminRead"][];
+        };
+        /** AlbumAdminRead */
+        AlbumAdminRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Slug */
+            slug: string;
+            /** Description */
+            description?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
+            /**
+             * Photo Count
+             * @default 0
+             */
+            photo_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Cover Media Id */
+            cover_media_id?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** AlbumCreate */
+        AlbumCreate: {
+            /** Title */
+            title: string;
+            /** Slug */
+            slug?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Cover Media Id */
+            cover_media_id?: string | null;
+        };
+        /** AlbumDetailPublic */
+        AlbumDetailPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Slug */
+            slug: string;
+            /** Description */
+            description?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
+            /**
+             * Photo Count
+             * @default 0
+             */
+            photo_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Photos
+             * @default []
+             */
+            photos: components["schemas"]["AlbumPhotoPublic"][];
+        };
+        /** AlbumListResponse */
+        AlbumListResponse: {
+            /** Items */
+            items: components["schemas"]["AlbumAdminRead"][];
+        };
+        /** AlbumPhotoAdminRead */
+        AlbumPhotoAdminRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Url */
+            url: string;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /** Caption */
+            caption?: string | null;
+            /**
+             * Album Id
+             * Format: uuid
+             */
+            album_id: string;
+            /**
+             * Media Id
+             * Format: uuid
+             */
+            media_id: string;
+            /** Original Name */
+            original_name: string;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AlbumPhotoOrder */
+        AlbumPhotoOrder: {
+            /** Photo Ids */
+            photo_ids: string[];
+        };
+        /** AlbumPhotoPublic */
+        AlbumPhotoPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Url */
+            url: string;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /** Caption */
+            caption?: string | null;
+        };
+        /** AlbumPhotoUpdate */
+        AlbumPhotoUpdate: {
+            /** Caption */
+            caption?: string | null;
+        };
+        /** AlbumPhotosAdd */
+        AlbumPhotosAdd: {
+            /** Media Ids */
+            media_ids: string[];
+        };
+        /** AlbumPublic */
+        AlbumPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Slug */
+            slug: string;
+            /** Description */
+            description?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
+            /**
+             * Photo Count
+             * @default 0
+             */
+            photo_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AlbumUpdate */
+        AlbumUpdate: {
+            /** Title */
+            title?: string | null;
+            /** Slug */
+            slug?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Cover Media Id */
+            cover_media_id?: string | null;
+        };
         /** AppearanceSettings */
         AppearanceSettings: {
             /**
@@ -1635,6 +2042,180 @@ export interface components {
              */
             visitors: number;
         };
+        /** FootprintAdminRead */
+        FootprintAdminRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Journey Id */
+            journey_id?: string | null;
+            /** Title */
+            title: string;
+            /** Lat */
+            lat: number;
+            /** Lng */
+            lng: number;
+            /**
+             * Visited On
+             * Format: date
+             */
+            visited_on: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /**
+             * Photos
+             * @default []
+             */
+            photos: components["schemas"]["FootprintPhotoAdminRead"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** FootprintCreate */
+        FootprintCreate: {
+            /** Journey Id */
+            journey_id?: string | null;
+            /** Title */
+            title: string;
+            /** Lat */
+            lat: number;
+            /** Lng */
+            lng: number;
+            /**
+             * Visited On
+             * Format: date
+             */
+            visited_on: string;
+            /** Note */
+            note?: string | null;
+            /** Media Ids */
+            media_ids?: string[];
+        };
+        /** FootprintListResponse */
+        FootprintListResponse: {
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["FootprintAdminRead"][];
+        };
+        /** FootprintOrder */
+        FootprintOrder: {
+            /** Footprint Ids */
+            footprint_ids: string[];
+        };
+        /** FootprintPhotoAdminRead */
+        FootprintPhotoAdminRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Url */
+            url: string;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /**
+             * Footprint Id
+             * Format: uuid
+             */
+            footprint_id: string;
+            /**
+             * Media Id
+             * Format: uuid
+             */
+            media_id: string;
+            /** Original Name */
+            original_name: string;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** FootprintPhotoPublic */
+        FootprintPhotoPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Url */
+            url: string;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+        };
+        /** FootprintPublic */
+        FootprintPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Journey Id */
+            journey_id?: string | null;
+            /** Title */
+            title: string;
+            /** Lat */
+            lat: number;
+            /** Lng */
+            lng: number;
+            /**
+             * Visited On
+             * Format: date
+             */
+            visited_on: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /**
+             * Photos
+             * @default []
+             */
+            photos: components["schemas"]["FootprintPhotoPublic"][];
+        };
+        /** FootprintUpdate */
+        FootprintUpdate: {
+            /** Title */
+            title?: string | null;
+            /** Lat */
+            lat?: number | null;
+            /** Lng */
+            lng?: number | null;
+            /** Visited On */
+            visited_on?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Media Ids */
+            media_ids?: string[] | null;
+        };
         /** FriendLinkAdminRead */
         FriendLinkAdminRead: {
             /**
@@ -1899,6 +2480,172 @@ export interface components {
              * @default 0
              */
             tag_count: number;
+        };
+        /** JourneyAdminDetail */
+        JourneyAdminDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Slug */
+            slug: string;
+            /** Description */
+            description?: string | null;
+            /** Started On */
+            started_on?: string | null;
+            /** Ended On */
+            ended_on?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
+            /**
+             * Point Count
+             * @default 0
+             */
+            point_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Cover Media Id */
+            cover_media_id?: string | null;
+            /**
+             * Is Public
+             * @default true
+             */
+            is_public: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Points
+             * @default []
+             */
+            points: components["schemas"]["FootprintAdminRead"][];
+        };
+        /** JourneyAdminRead */
+        JourneyAdminRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Slug */
+            slug: string;
+            /** Description */
+            description?: string | null;
+            /** Started On */
+            started_on?: string | null;
+            /** Ended On */
+            ended_on?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
+            /**
+             * Point Count
+             * @default 0
+             */
+            point_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Cover Media Id */
+            cover_media_id?: string | null;
+            /**
+             * Is Public
+             * @default true
+             */
+            is_public: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** JourneyCreate */
+        JourneyCreate: {
+            /** Title */
+            title: string;
+            /** Slug */
+            slug?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Started On */
+            started_on?: string | null;
+            /** Ended On */
+            ended_on?: string | null;
+            /** Cover Media Id */
+            cover_media_id?: string | null;
+            /**
+             * Is Public
+             * @default true
+             */
+            is_public: boolean;
+        };
+        /** JourneyDetailPublic */
+        JourneyDetailPublic: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Slug */
+            slug: string;
+            /** Description */
+            description?: string | null;
+            /** Started On */
+            started_on?: string | null;
+            /** Ended On */
+            ended_on?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
+            /**
+             * Point Count
+             * @default 0
+             */
+            point_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Points
+             * @default []
+             */
+            points: components["schemas"]["FootprintPublic"][];
+        };
+        /** JourneyListResponse */
+        JourneyListResponse: {
+            /** Items */
+            items: components["schemas"]["JourneyAdminRead"][];
+        };
+        /** JourneyUpdate */
+        JourneyUpdate: {
+            /** Title */
+            title?: string | null;
+            /** Slug */
+            slug?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Started On */
+            started_on?: string | null;
+            /** Ended On */
+            ended_on?: string | null;
+            /** Cover Media Id */
+            cover_media_id?: string | null;
+            /** Is Public */
+            is_public?: boolean | null;
         };
         /** LatestCommentPublic */
         LatestCommentPublic: {
@@ -2324,7 +3071,6 @@ export interface components {
             /** Cover Url */
             cover_url?: string | null;
             category?: components["schemas"]["CategoryPublic"] | null;
-            series?: components["schemas"]["SeriesPublic"] | null;
             /**
              * Tags
              * @default []
@@ -2355,13 +3101,6 @@ export interface components {
             category_id?: string | null;
             /** Cover Media Id */
             cover_media_id?: string | null;
-            /** Series Id */
-            series_id?: string | null;
-            /**
-             * Series Order
-             * @default 0
-             */
-            series_order: number;
             /** Preview Token */
             preview_token?: string | null;
         };
@@ -2389,7 +3128,6 @@ export interface components {
             /** Cover Url */
             cover_url?: string | null;
             category?: components["schemas"]["CategoryPublic"] | null;
-            series?: components["schemas"]["SeriesPublic"] | null;
             /**
              * Tags
              * @default []
@@ -2499,7 +3237,6 @@ export interface components {
              * @default 0
              */
             like_count: number;
-            series?: components["schemas"]["SeriesPublic"] | null;
         };
         /** PostCreate */
         PostCreate: {
@@ -2525,13 +3262,6 @@ export interface components {
             is_pinned: boolean;
             /** Category Id */
             category_id?: string | null;
-            /** Series Id */
-            series_id?: string | null;
-            /**
-             * Series Order
-             * @default 0
-             */
-            series_order: number;
             /**
              * Tag Ids
              * @default []
@@ -2587,7 +3317,6 @@ export interface components {
              * @default 0
              */
             like_count: number;
-            series?: components["schemas"]["SeriesPublic"] | null;
             /** Content Html */
             content_html?: string | null;
             /**
@@ -2612,11 +3341,6 @@ export interface components {
              * @default []
              */
             toc: components["schemas"]["TocItem"][];
-            /**
-             * Series Posts
-             * @default []
-             */
-            series_posts: components["schemas"]["PostBrief"][];
             prev?: components["schemas"]["PostNavItem"] | null;
             next?: components["schemas"]["PostNavItem"] | null;
             /**
@@ -2718,10 +3442,6 @@ export interface components {
             is_pinned?: boolean | null;
             /** Category Id */
             category_id?: string | null;
-            /** Series Id */
-            series_id?: string | null;
-            /** Series Order */
-            series_order?: number | null;
             /** Tag Ids */
             tag_ids?: string[] | null;
             /** Cover Media Id */
@@ -2755,6 +3475,19 @@ export interface components {
             /** Email */
             email?: string | null;
         };
+        /** PublicFootprintsResponse */
+        PublicFootprintsResponse: {
+            /**
+             * Journeys
+             * @default []
+             */
+            journeys: components["schemas"]["JourneyDetailPublic"][];
+            /**
+             * Places
+             * @default []
+             */
+            places: components["schemas"]["FootprintPublic"][];
+        };
         /** RandomPostResponse */
         RandomPostResponse: {
             post?: components["schemas"]["PostBrief"] | null;
@@ -2772,101 +3505,6 @@ export interface components {
             items: components["schemas"]["PostCardPublic"][];
             /** Total */
             total: number;
-        };
-        /** SeriesAdminRead */
-        SeriesAdminRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Name */
-            name: string;
-            /** Slug */
-            slug: string;
-            /** Description */
-            description?: string | null;
-            /**
-             * Post Count
-             * @default 0
-             */
-            post_count: number;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
-        };
-        /** SeriesCreate */
-        SeriesCreate: {
-            /** Name */
-            name: string;
-            /** Slug */
-            slug?: string | null;
-            /** Description */
-            description?: string | null;
-        };
-        /** SeriesListResponse */
-        SeriesListResponse: {
-            /** Items */
-            items: components["schemas"]["SeriesAdminRead"][];
-        };
-        /** SeriesPostsResponse */
-        SeriesPostsResponse: {
-            series: components["schemas"]["SeriesPublic"];
-            posts: components["schemas"]["PostListResponse"];
-        };
-        /** SeriesPublic */
-        SeriesPublic: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Name */
-            name: string;
-            /** Slug */
-            slug: string;
-            /** Description */
-            description?: string | null;
-        };
-        /** SeriesUpdate */
-        SeriesUpdate: {
-            /** Name */
-            name?: string | null;
-            /** Slug */
-            slug?: string | null;
-            /** Description */
-            description?: string | null;
-        };
-        /** SeriesWithCount */
-        SeriesWithCount: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Name */
-            name: string;
-            /** Slug */
-            slug: string;
-            /** Description */
-            description?: string | null;
-            /**
-             * Post Count
-             * @default 0
-             */
-            post_count: number;
-            /**
-             * Latest Posts
-             * @default []
-             */
-            latest_posts: components["schemas"]["PostBrief"][];
         };
         /** SettingsKeyUpdate */
         SettingsKeyUpdate: {
@@ -3963,7 +4601,7 @@ export interface operations {
             };
         };
     };
-    list_public_series_api_v1_public_series_get: {
+    list_public_albums_api_v1_public_albums_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3978,17 +4616,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SeriesWithCount"][];
+                    "application/json": components["schemas"]["AlbumPublic"][];
                 };
             };
         };
     };
-    get_public_series_api_v1_public_series__slug__get: {
+    get_public_album_api_v1_public_albums__slug__get: {
         parameters: {
-            query?: {
-                page?: number;
-                page_size?: number;
-            };
+            query?: never;
             header?: never;
             path: {
                 slug: string;
@@ -4003,7 +4638,58 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SeriesPostsResponse"];
+                    "application/json": components["schemas"]["AlbumDetailPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_public_footprints_api_v1_public_footprints_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicFootprintsResponse"];
+                };
+            };
+        };
+    };
+    get_public_journey_api_v1_public_footprints__slug__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyDetailPublic"];
                 };
             };
             /** @description Validation Error */
@@ -5066,7 +5752,7 @@ export interface operations {
             };
         };
     };
-    list_series_api_v1_series_get: {
+    list_albums_api_v1_albums_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -5083,7 +5769,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SeriesListResponse"];
+                    "application/json": components["schemas"]["AlbumListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -5097,7 +5783,7 @@ export interface operations {
             };
         };
     };
-    create_series_api_v1_series_post: {
+    create_album_api_v1_albums_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -5108,7 +5794,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SeriesCreate"];
+                "application/json": components["schemas"]["AlbumCreate"];
             };
         };
         responses: {
@@ -5118,7 +5804,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SeriesAdminRead"];
+                    "application/json": components["schemas"]["AlbumAdminRead"];
                 };
             };
             /** @description Validation Error */
@@ -5132,12 +5818,45 @@ export interface operations {
             };
         };
     };
-    delete_series_api_v1_series__series_id__delete: {
+    get_album_api_v1_albums__album_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                series_id: string;
+                album_id: string;
+            };
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumAdminDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_album_api_v1_albums__album_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                album_id: string;
             };
             cookie?: {
                 blog_session?: string | null;
@@ -5163,12 +5882,12 @@ export interface operations {
             };
         };
     };
-    update_series_api_v1_series__series_id__patch: {
+    update_album_api_v1_albums__album_id__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                series_id: string;
+                album_id: string;
             };
             cookie?: {
                 blog_session?: string | null;
@@ -5176,7 +5895,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SeriesUpdate"];
+                "application/json": components["schemas"]["AlbumUpdate"];
             };
         };
         responses: {
@@ -5186,7 +5905,522 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SeriesAdminRead"];
+                    "application/json": components["schemas"]["AlbumAdminRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_album_photos_api_v1_albums__album_id__photos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                album_id: string;
+            };
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlbumPhotosAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumAdminDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reorder_album_photos_api_v1_albums__album_id__photos_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                album_id: string;
+            };
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlbumPhotoOrder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumAdminDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_album_photo_api_v1_albums__album_id__photos__photo_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                album_id: string;
+                photo_id: string;
+            };
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_album_photo_api_v1_albums__album_id__photos__photo_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                album_id: string;
+                photo_id: string;
+            };
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlbumPhotoUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumPhotoAdminRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_journeys_api_v1_journeys_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_journey_api_v1_journeys_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JourneyCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyAdminRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_journey_api_v1_journeys__journey_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                journey_id: string;
+            };
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyAdminDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_journey_api_v1_journeys__journey_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                journey_id: string;
+            };
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_journey_api_v1_journeys__journey_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                journey_id: string;
+            };
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JourneyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyAdminRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reorder_journey_points_api_v1_journeys__journey_id__footprints_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                journey_id: string;
+            };
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootprintOrder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyAdminDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_standalone_footprints_api_v1_footprints_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootprintListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_footprint_api_v1_footprints_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootprintCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootprintAdminRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_footprint_api_v1_footprints__footprint_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                footprint_id: string;
+            };
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootprintAdminRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_footprint_api_v1_footprints__footprint_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                footprint_id: string;
+            };
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_footprint_api_v1_footprints__footprint_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                footprint_id: string;
+            };
+            cookie?: {
+                blog_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FootprintUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FootprintAdminRead"];
                 };
             };
             /** @description Validation Error */

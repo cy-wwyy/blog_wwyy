@@ -52,6 +52,18 @@ _Avoid_: User, admin, editor
 An uploaded file, usually an image, owned by the author and usable as a post cover or linked from post content.
 _Avoid_: Attachment, asset, upload
 
+**Album**:
+A curated collection of photos drawn from the Media library, with an optional cover and caption per photo, shown on the public Albums page.
+_Avoid_: Gallery (when meaning the whole entity), photo set
+
+**Journey**:
+A named, ordered collection of Footprint markers; a public journey appears as a connected route on the public Footprints globe.
+_Avoid_: Series (when meaning posts grouped by category)
+
+**Footprint**:
+A geolocated marker on the Footprints globe with a specific date, optional note, and photos. A footprint either belongs to a Journey (points are connected in order) or stands alone as a visited place (an unconnected marker).
+_Avoid_: Check-in, GPS track
+
 **Site setting**:
 A named group of site-wide configuration values, such as site title or SEO defaults, managed by the author.
 _Avoid_: Option, preference, config

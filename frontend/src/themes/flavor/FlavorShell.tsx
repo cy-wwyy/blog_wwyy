@@ -8,7 +8,8 @@ import { FlavorHeader } from "./FlavorHeader";
 const FOOTER_NAV = [
   { href: "/", label: "首页" },
   { href: "/post", label: "博客" },
-  { href: "/series", label: "系列" },
+  { href: "/footprints", label: "足迹" },
+  { href: "/albums", label: "相册" },
   { href: "/memos", label: "闪念" },
   { href: "/shelf", label: "书影" },
   { href: "/guestbook", label: "留言" },
