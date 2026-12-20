@@ -1,10 +1,10 @@
 # 项目状态与交接说明
 
-> 更新时间：2026-12-20（第二轮功能打磨：内容/新功能、前台体验、后台打磨已完成，**工作区未提交，待用户验收**）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+> 更新时间：2026-12-20（第二轮功能打磨：内容/新功能、前台体验、后台打磨已完成并已提交推送，待用户验收）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
 
-## 本轮功能打磨（2026-12-20 第二轮，工作区未提交，待用户验收）
+## 本轮功能打磨（2026-12-20 第二轮，已提交并推送，待用户验收）
 
-> 用户要求：足迹/相册先不做；其余按「一、内容/新功能 → 二、前台体验 → 三、后台/编辑器」逐项更新，由我自审核、用户最终验收。改动全部在当前工作区（`git status` 可见，未 commit / 未 push）；新迁移 `9a4c2f1d7e3b` 已 `alembic upgrade head` 到开发库；`frontend/src/lib/api/schema.d.ts` 已重新生成。未重建 Docker 镜像。
+> 用户要求：足迹/相册先不做；其余按「一、内容/新功能 → 二、前台体验 → 三、后台/编辑器」逐项更新，由我自审核、用户最终验收。改动已提交（`cd37d6c Add content features, reading polish, and admin upgrades` 及后续状态文档提交）并推送到 `origin/polish/lexical-editor`；新迁移 `9a4c2f1d7e3b` 已 `alembic upgrade head` 到开发库；`frontend/src/lib/api/schema.d.ts` 已重新生成。未重建 Docker 镜像。
 
 ### 一、内容 / 新功能
 - **阅读量修复 + 站内统计**：
@@ -56,7 +56,7 @@
 
 ## 交接快照（下一窗口：继续后台/前台打磨，注意用户要求开发期不主动验证）
 
-- **当前分支与提交**：工作分支 `polish/lexical-editor`；前两次提交 `42fe8f2 Polish admin layout and redesign Harmony theme navigation`、`49d9c5b Apply Harmony theme UI review suggestions` 已 push（与 `origin` 同步到 `49d9c5b`），收尾提交 `2cdbbfb Warm up Harmony palette and update handoff notes` **仅在本地，尚未 push**；其上还有「第二轮功能打磨」的**大量未提交工作区改动**（见文首新章节，待用户验收后决定是否提交）；`master` 停在 `059a017`。评审分支 `review/harmony-ui-fixes` 已快进合并进当前分支（本地分支仍保留，可删）。
+- **当前分支与提交**：工作分支 `polish/lexical-editor`；`42fe8f2 Polish admin layout and redesign Harmony theme navigation`、`49d9c5b Apply Harmony theme UI review suggestions`、`2cdbbfb Warm up Harmony palette and update handoff notes` 以及第二轮功能打磨提交 `cd37d6c Add content features, reading polish, and admin upgrades`（含随后状态文档提交）均已 push，与 `origin/polish/lexical-editor` 同步；`master` 停在 `059a017`。评审分支 `review/harmony-ui-fixes` 已快进合并进当前分支（本地分支仍保留，可删）。
 - **本轮主要改动（均已提交）**：
   1. 后台布局：`AdminPageHeader` 全部移除，内容区全宽、边距收紧；每个页面的操作按钮通过 `AdminPageActions`（`page-actions.tsx`，Context + Portal）显示到顶栏右侧；顶栏右侧顺序为「页面操作组 → 通知铃铛」，侧边栏底部只保留「查看前台」+ 用户账号菜单；侧边栏移除「通知」「分类」「标签」入口，分类/标签入口移到文章页顶栏「新建文章」左侧；面包屑当前页为 `<h1>`，分类/标签页面包屑显示 `后台 / 文章 / 分类`。
   2. 编辑器页：正文全宽单栏；原右侧栏内容收进顶栏「设置」按钮打开的右侧 `Sheet`（文章设置：Slug、发布设置字段、封面图、标签、摘要）；顶栏操作区为「保存状态 → 返回列表 → 设置 → 保存草稿 → 发布文章/保存并更新」；标题卡片只剩标题输入；删除编辑器占位文案；新增 `normalizeAdmonitionFences` 兼容后端接受的 `::: tip` / `:::tip 标题` 写法。
