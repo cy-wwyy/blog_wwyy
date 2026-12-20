@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     SESSION_EXPIRE_DAYS: int = 7
     REMEMBER_ME_DAYS: int = 30
     COOKIE_SECURE: bool = False
+    UPLOAD_DIR: str = "uploads"
+    MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024
+    VISITOR_HASH_SALT: str = "blog-wwyy-visitor-salt"
+    SITE_BASE_URL: str = "http://localhost"
+    EXTRA_ALLOWED_ORIGINS: str = ""
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

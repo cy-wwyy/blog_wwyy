@@ -5,9 +5,14 @@ requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.20.1",
     "fastapi[standard]>=0.168.3",
+    "markdown-it-py>=4.4.0",
+    "mdit-py-plugins>=0.8.0",
+    "nh3>=0.3.8",
+    "pillow>=13.0.0",
     "psycopg[binary]>=3.3.10",
     "pwdlib[argon2]>=0.4.2",
     "pydantic-settings>=2.16.4",
+    "pygments>=2.21.0",
     "sqlmodel>=0.0.51",
 ]
 
@@ -33,3 +38,6 @@ select = ["E", "W", "F", "I", "B", "UP"]
 pythonpath = ["."]
 testpaths = ["tests"]
 markers = ["integration: tests that require the PostgreSQL test database"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/seed_demo.py" = ["E501"]

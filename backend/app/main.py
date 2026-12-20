@@ -10,6 +10,14 @@ from app.core.config import settings
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
+
+def _extra_allowed_hosts() -> set[str]:
+    return {
+        urlsplit(origin.strip()).netloc.lower()
+        for origin in settings.EXTRA_ALLOWED_ORIGINS.split(",")
+        if origin.strip()
+    }
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
@@ -27,7 +35,7 @@ async def enforce_same_origin(
         if origin is not None:
             origin_host = urlsplit(origin).netloc.lower()
             request_host = (request.headers.get("host") or "").lower()
-            if origin_host != request_host:
+            if origin_host != request_host and origin_host not in _extra_allowed_hosts():
                 return JSONResponse(
                     status_code=403, content={"detail": "Origin not allowed"}
                 )

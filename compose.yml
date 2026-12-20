@@ -25,6 +25,10 @@ services:
     environment:
       PROJECT_NAME: ${PROJECT_NAME:-blog}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      UPLOAD_DIR: /data/uploads
+      SITE_BASE_URL: ${SITE_BASE_URL:-http://localhost}
+    volumes:
+      - uploads:/data/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -68,5 +72,6 @@ services:
 
 volumes:
   pgdata:
+  uploads:
   caddy_data:
   caddy_config:

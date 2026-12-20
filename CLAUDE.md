@@ -19,7 +19,7 @@
 ## Tech stack decisions
 
 - Backend: SQLModel (SQLAlchemy 2 + Pydantic), Alembic, psycopg 3, pydantic-settings, uv, Ruff, ty, pytest. Auth is httpOnly cookie + DB session table (hash opaque tokens, `pwdlib[argon2]` password hashing, `SameSite=Lax` + Origin check for CSRF). Posts store Markdown source; render with markdown-it-py + mdit-py-plugins + nh3.
-- Frontend: shadcn/ui on **Base UI** (not Radix), Tailwind 4 + typography, lucide-react, RSC for public pages + TanStack Query for admin, react-hook-form + zod, openapi-typescript + openapi-fetch generated from the backend OpenAPI schema, Prettier. Article editor starts as a plain textarea with preview from the backend render endpoint.
+- Frontend: shadcn/ui on **Base UI** (not Radix), Tailwind 4 + typography, lucide-react, RSC for public pages + TanStack Query for admin, react-hook-form + zod, openapi-typescript + openapi-fetch generated from the backend OpenAPI schema, Prettier. Admin article editor uses Meta's Lexical with Markdown round-trip and preview from the backend render endpoint (tables kept as raw Markdown blocks; images via a custom node).
 - Public site themes: built-in theme registry where each theme combines a layout variant (public page components) with its own CSS design tokens (colors, fonts, radius, spacing). Switched from admin via `site_settings` key `appearance` (`{"theme": "<id>"}`); unknown ids fall back to the default theme. The `/admin` UI keeps its own shadcn theme.
 
 ## UI conventions

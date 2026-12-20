@@ -4,11 +4,44 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import func
 from sqlmodel import Session, col, select
 
+from app.core.markdown import make_excerpt, reading_minutes
+from app.core.media import media_url as build_media_url
 from app.core.security import hash_session_token, verify_password
-from app.models import AuthSession, Notification, User
+from app.models import (
+    AppearanceSettings,
+    AuthorPublic,
+    AuthSession,
+    Category,
+    CategoryPublic,
+    Comment,
+    CommentAdminRead,
+    CommentLike,
+    CommentPublic,
+    CommentStatus,
+    Media,
+    Notification,
+    NotificationType,
+    Post,
+    PostAdminDetail,
+    PostAdminListItem,
+    PostCardPublic,
+    PostLike,
+    PostStatus,
+    PostTag,
+    PostVisibility,
+    SiteConfig,
+    SiteConfigPublic,
+    SiteSetting,
+    SocialLinks,
+    Tag,
+    TagPublic,
+    User,
+    utc_now,
+)
 
 
 def get_user_by_username(session: Session, username: str) -> User | None:
@@ -148,3 +181,344 @@ def delete_notification(session: Session, notification_id: uuid.UUID) -> bool:
     session.delete(notification)
     session.commit()
     return True
+
+
+# ── Site settings ────────────────────────────────────────────────────────────
+
+SETTING_MODELS: dict[str, type[SiteConfig] | type[SocialLinks] | type[AppearanceSettings]] = {
+    "site": SiteConfig,
+    "social": SocialLinks,
+    "appearance": AppearanceSettings,
+}
+
+
+def get_site_config(session: Session) -> SiteConfigPublic:
+    stored: dict[str, dict[str, Any]] = {}
+    settings_rows = session.exec(
+        select(SiteSetting).where(col(SiteSetting.key).in_(list(SETTING_MODELS)))
+    ).all()
+    for row in settings_rows:
+        stored[row.key] = row.value or {}
+
+    def parse(model: type[Any], key: str) -> Any:
+        try:
+            return model.model_validate(stored.get(key, {}))
+        except ValidationError:
+            return model()
+
+    author = session.exec(
+        select(User)
+        .where(col(User.is_active).is_(True))
+        .order_by(col(User.created_at))
+    ).first()
+    author_public = (
+        AuthorPublic(
+            username=author.username,
+            display_name=author.display_name,
+            bio=author.bio,
+        )
+        if author is not None
+        else AuthorPublic(username="admin", display_name="admin", bio=None)
+    )
+    return SiteConfigPublic(
+        site=parse(SiteConfig, "site"),
+        social=parse(SocialLinks, "social"),
+        appearance=parse(AppearanceSettings, "appearance"),
+        author=author_public,
+    )
+
+
+def update_site_setting(
+    session: Session, *, key: str, value: dict[str, Any], user_id: uuid.UUID
+) -> SiteConfigPublic:
+    model = SETTING_MODELS.get(key)
+    if model is None:
+        raise KeyError(key)
+    existing = session.get(SiteSetting, key)
+    current: dict[str, Any] = dict(existing.value or {}) if existing is not None else {}
+    merged = {**current, **value}
+    validated = model.model_validate(merged)
+    new_value = validated.model_dump()
+    if existing is None:
+        existing = SiteSetting(key=key, value=new_value, updated_by=user_id)
+        session.add(existing)
+    else:
+        existing.value = new_value
+        existing.updated_by = user_id
+        existing.updated_at = utc_now()
+        session.add(existing)
+    session.commit()
+    return get_site_config(session)
+
+
+# ── Post serialization ───────────────────────────────────────────────────────
+
+
+def to_category_public(category: Category) -> CategoryPublic:
+    return CategoryPublic(
+        id=category.id,
+        name=category.name,
+        slug=category.slug,
+        description=category.description,
+        parent_id=category.parent_id,
+        sort_order=category.sort_order,
+    )
+
+
+def build_post_cards(session: Session, posts: list[Post]) -> list[PostCardPublic]:
+    if not posts:
+        return []
+    post_ids = [post.id for post in posts]
+    category_ids = list({post.category_id for post in posts if post.category_id})
+    media_ids = list({post.cover_media_id for post in posts if post.cover_media_id})
+
+    categories = (
+        {
+            category.id: category
+            for category in session.exec(
+                select(Category).where(col(Category.id).in_(category_ids))
+            ).all()
+        }
+        if category_ids
+        else {}
+    )
+    media_map = (
+        {
+            media.id: media
+            for media in session.exec(
+                select(Media).where(col(Media.id).in_(media_ids))
+            ).all()
+        }
+        if media_ids
+        else {}
+    )
+    tags_by_post: dict[uuid.UUID, list[TagPublic]] = {post_id: [] for post_id in post_ids}
+    tag_rows = session.exec(
+        select(PostTag, Tag)
+        .join(Tag, col(PostTag.tag_id) == col(Tag.id))
+        .where(col(PostTag.post_id).in_(post_ids))
+        .order_by(col(Tag.name))
+    ).all()
+    for post_tag, tag in tag_rows:
+        tags_by_post[post_tag.post_id].append(
+            TagPublic(id=tag.id, name=tag.name, slug=tag.slug)
+        )
+    like_rows = session.exec(
+        select(col(PostLike.post_id), func.count())
+        .where(col(PostLike.post_id).in_(post_ids))
+        .group_by(col(PostLike.post_id))
+    ).all()
+    like_counts = {post_id: int(count) for post_id, count in like_rows}
+
+    cards: list[PostCardPublic] = []
+    for post in posts:
+        category = categories.get(post.category_id) if post.category_id else None
+        cover = media_map.get(post.cover_media_id) if post.cover_media_id else None
+        cards.append(
+            PostCardPublic(
+                id=post.id,
+                title=post.title,
+                slug=post.slug,
+                summary=post.summary or make_excerpt(post.content),
+                cover_url=build_media_url(cover.storage_key) if cover else None,
+                is_pinned=post.is_pinned,
+                views=post.views,
+                reading_minutes=reading_minutes(post.content),
+                published_at=post.published_at,
+                category=to_category_public(category) if category else None,
+                tags=tags_by_post.get(post.id, []),
+                like_count=like_counts.get(post.id, 0),
+            )
+        )
+    return cards
+
+
+def build_admin_post_item(post: Post, card: PostCardPublic) -> PostAdminListItem:
+    return PostAdminListItem(
+        id=card.id,
+        title=card.title,
+        slug=card.slug,
+        status=PostStatus(post.status),
+        visibility=PostVisibility(post.visibility),
+        is_pinned=card.is_pinned,
+        has_password=bool(post.password_hash),
+        views=post.views,
+        reading_minutes=card.reading_minutes,
+        cover_url=card.cover_url,
+        category=card.category,
+        tags=card.tags,
+        published_at=card.published_at,
+        created_at=post.created_at,
+        updated_at=post.updated_at,
+    )
+
+
+def build_admin_post_items(session: Session, posts: list[Post]) -> list[PostAdminListItem]:
+    cards = build_post_cards(session, posts)
+    return [build_admin_post_item(post, card) for post, card in zip(posts, cards, strict=True)]
+
+
+def build_admin_post_detail(session: Session, post: Post) -> PostAdminDetail:
+    card = build_post_cards(session, [post])[0]
+    item = build_admin_post_item(post, card)
+    return PostAdminDetail(
+        **item.model_dump(),
+        summary=post.summary,
+        content=post.content,
+        category_id=post.category_id,
+        cover_media_id=post.cover_media_id,
+    )
+
+
+def get_post_tag_ids(session: Session, post_id: uuid.UUID) -> list[uuid.UUID]:
+    rows = session.exec(select(PostTag).where(col(PostTag.post_id) == post_id)).all()
+    return [row.tag_id for row in rows]
+
+
+def post_like_count(session: Session, post_id: uuid.UUID) -> int:
+    statement = (
+        select(func.count())
+        .select_from(PostLike)
+        .where(col(PostLike.post_id) == post_id)
+    )
+    return int(session.exec(statement).one())
+
+
+def is_post_liked(session: Session, post_id: uuid.UUID, visitor_hash: str) -> bool:
+    return (
+        session.exec(
+            select(PostLike).where(
+                PostLike.post_id == post_id,
+                PostLike.visitor_hash == visitor_hash,
+            )
+        ).first()
+        is not None
+    )
+
+
+def notify_post_like(
+    session: Session, *, post: Post, author_name: str | None = None
+) -> None:
+    """Create a like notification, coalescing repeats for the same post within 24h."""
+    recent = session.exec(
+        select(Notification)
+        .where(Notification.type == NotificationType.LIKE.value)
+        .order_by(col(Notification.created_at).desc())
+        .limit(20)
+    ).all()
+    now = utc_now()
+    for notification in recent:
+        details = notification.details or {}
+        if details.get("post_id") == str(post.id):
+            created_at = notification.created_at
+            if created_at.tzinfo is None:
+                created_at = created_at.replace(tzinfo=UTC)
+            if (now - created_at).total_seconds() < 24 * 3600:
+                return
+    create_notification(
+        session,
+        type=NotificationType.LIKE.value,
+        title="文章被点赞",
+        content=f"《{post.title}》收到了新的点赞",
+        link=f"/post/{post.slug}",
+        details={"post_id": str(post.id), "post_slug": post.slug},
+    )
+
+
+# ── Comment serialization ────────────────────────────────────────────────────
+
+
+def build_comment_tree(
+    session: Session, comments: list[Comment], *, visitor_hash: str
+) -> list[CommentPublic]:
+    if not comments:
+        return []
+    comment_ids = [comment.id for comment in comments]
+    like_rows = session.exec(
+        select(col(CommentLike.comment_id), func.count())
+        .where(col(CommentLike.comment_id).in_(comment_ids))
+        .group_by(col(CommentLike.comment_id))
+    ).all()
+    like_counts = {comment_id: int(count) for comment_id, count in like_rows}
+    liked_ids = set(
+        session.exec(
+            select(CommentLike.comment_id).where(
+                col(CommentLike.comment_id).in_(comment_ids),
+                CommentLike.visitor_hash == visitor_hash,
+            )
+        ).all()
+    )
+    nodes: dict[uuid.UUID, CommentPublic] = {}
+    for comment in comments:
+        nodes[comment.id] = CommentPublic(
+            id=comment.id,
+            post_id=comment.post_id,
+            parent_id=comment.parent_id,
+            author_name=comment.author_name,
+            author_website=comment.author_website,
+            content=comment.content,
+            is_author=comment.is_author,
+            like_count=like_counts.get(comment.id, 0),
+            liked=comment.id in liked_ids,
+            created_at=comment.created_at,
+        )
+    roots: list[CommentPublic] = []
+    for comment in comments:
+        node = nodes[comment.id]
+        parent = nodes.get(comment.parent_id) if comment.parent_id else None
+        if parent is not None:
+            parent.replies.append(node)
+        else:
+            roots.append(node)
+    roots.sort(key=lambda item: item.created_at, reverse=True)
+    for root in roots:
+        root.replies.sort(key=lambda item: item.created_at)
+    return roots
+
+
+def build_admin_comments(session: Session, comments: list[Comment]) -> list[CommentAdminRead]:
+    if not comments:
+        return []
+    post_ids = list({comment.post_id for comment in comments})
+    parent_ids = list({comment.parent_id for comment in comments if comment.parent_id})
+    posts = {
+        post.id: post
+        for post in session.exec(select(Post).where(col(Post.id).in_(post_ids))).all()
+    }
+    parents = {
+        parent.id: parent
+        for parent in session.exec(
+            select(Comment).where(col(Comment.id).in_(parent_ids))
+        ).all()
+    } if parent_ids else {}
+    comment_ids = [comment.id for comment in comments]
+    like_rows = session.exec(
+        select(col(CommentLike.comment_id), func.count())
+        .where(col(CommentLike.comment_id).in_(comment_ids))
+        .group_by(col(CommentLike.comment_id))
+    ).all()
+    like_counts = {comment_id: int(count) for comment_id, count in like_rows}
+
+    items: list[CommentAdminRead] = []
+    for comment in comments:
+        post = posts.get(comment.post_id)
+        parent = parents.get(comment.parent_id) if comment.parent_id else None
+        items.append(
+            CommentAdminRead(
+                id=comment.id,
+                post_id=comment.post_id,
+                post_title=post.title if post else "",
+                post_slug=post.slug if post else "",
+                parent_id=comment.parent_id,
+                parent_author_name=parent.author_name if parent else None,
+                author_name=comment.author_name,
+                author_email=comment.author_email,
+                author_website=comment.author_website,
+                content=comment.content,
+                status=CommentStatus(comment.status),
+                is_author=comment.is_author,
+                like_count=like_counts.get(comment.id, 0),
+                created_at=comment.created_at,
+            )
+        )
+    return items

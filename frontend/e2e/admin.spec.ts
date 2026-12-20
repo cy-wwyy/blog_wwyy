@@ -41,7 +41,7 @@ test("login opens admin shell and navigates sections", async ({ page }) => {
   await page.getByRole("link", { name: "文章", exact: true }).first().click();
   await expect(page).toHaveURL(/\/admin\/posts$/);
   await expect(page.getByRole("heading", { name: "文章", level: 1 })).toBeVisible();
-  await expect(page.getByText("功能开发中")).toBeVisible();
+  await expect(page.getByText("新建文章").first()).toBeVisible();
 });
 
 test("user menu logs out and clears the session cookie", async ({ page }) => {

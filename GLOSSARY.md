@@ -55,3 +55,33 @@ _Avoid_: Attachment, asset, upload
 **Site setting**:
 A named group of site-wide configuration values, such as site title or SEO defaults, managed by the author.
 _Avoid_: Option, preference, config
+
+**Page**:
+A standalone Markdown document with its own slug, such as the About page, managed separately from posts.
+_Avoid_: Static page, doc
+
+**Memo**:
+A short, untitled note posted to the site's timeline.
+_Avoid_: Tweet, status
+
+**Shelf item**:
+A book, movie, or series entry on the Shelf page with an optional rating, status, and short review.
+_Avoid_: Book, film, media item
+
+**Friend link**:
+A link to another blog or site displayed on the Friend links page.
+_Avoid_: Partner, blogroll
+
+**Theme**:
+A built-in public-site appearance that combines layout components with its own design tokens; selected via the `appearance` site setting and independent of the admin console's fixed Ocean theme.
+_Avoid_: Skin, template
+
+## Interaction
+
+**Comment**:
+A visitor's message on a post, held for moderation before appearing; may be a reply to an existing comment, and the author may reply directly.
+_Avoid_: Message, reply (when meaning the whole entity)
+
+**Like**:
+An anonymous endorsement of a post or comment, toggled per visitor and stored as a unique visitor record.
+_Avoid_: Favorite, upvote, star

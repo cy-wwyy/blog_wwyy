@@ -20,6 +20,8 @@ COPY --chown=app:app alembic.ini ./
 COPY --chown=app:app app ./app
 COPY --chown=app:app scripts ./scripts
 
+RUN mkdir -p /data/uploads && chown -R app:app /data/uploads
+
 USER app
 
 EXPOSE 8000

@@ -22,3 +22,17 @@ def test_cross_origin_safe_request_is_allowed() -> None:
         "/api/v1/health", headers={"Origin": "http://evil.example"}
     )
     assert response.status_code == 200
+
+
+def test_extra_allowed_origin_override(monkeypatch) -> None:
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "EXTRA_ALLOWED_ORIGINS", "http://localhost:3000")
+    response = client.post(
+        "/api/v1/health", headers={"Origin": "http://localhost:3000"}
+    )
+    assert response.status_code == 405
+    still_blocked = client.post(
+        "/api/v1/health", headers={"Origin": "http://evil.example"}
+    )
+    assert still_blocked.status_code == 403

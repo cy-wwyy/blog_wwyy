@@ -1,0 +1,144 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { api } from "@/lib/api/client";
+import { ensureOk } from "@/lib/api/errors";
+import type { components } from "@/lib/api/schema";
+
+export type PostAdminListItem = components["schemas"]["PostAdminListItem"];
+export type PostAdminDetail = components["schemas"]["PostAdminDetail"];
+export type PostAdminListResponse = components["schemas"]["PostAdminListResponse"];
+export type PostCreate = components["schemas"]["PostCreate"];
+export type PostUpdate = components["schemas"]["PostUpdate"];
+
+export interface PostListParams {
+  page?: number;
+  pageSize?: number;
+  status?: "draft" | "published" | "";
+  visibility?: "public" | "unlisted" | "private" | "";
+  categoryId?: string;
+  tagId?: string;
+  q?: string;
+  pinned?: boolean;
+}
+
+export const postKeys = {
+  all: ["admin-posts"] as const,
+  list: (params: PostListParams) => ["admin-posts", "list", params] as const,
+  detail: (id: string) => ["admin-posts", "detail", id] as const,
+};
+
+export function useAdminPosts(params: PostListParams) {
+  return useQuery({
+    queryKey: postKeys.list(params),
+    queryFn: async () => {
+      const result = await api.GET("/api/v1/posts", {
+        params: {
+          query: {
+            page: params.page ?? 1,
+            page_size: params.pageSize ?? 10,
+            status: params.status || undefined,
+            visibility: params.visibility || undefined,
+            category_id: params.categoryId || undefined,
+            tag_id: params.tagId || undefined,
+            q: params.q || undefined,
+            pinned: params.pinned,
+          },
+        },
+      });
+      return ensureOk(result.response, result.data, result.error, "文章列表加载失败");
+    },
+  });
+}
+
+export function useAdminPost(id: string | undefined) {
+  return useQuery({
+    queryKey: postKeys.detail(id ?? ""),
+    enabled: Boolean(id),
+    queryFn: async () => {
+      const result = await api.GET("/api/v1/posts/{post_id}", {
+        params: { path: { post_id: id as string } },
+      });
+      return ensureOk(result.response, result.data, result.error, "文章加载失败");
+    },
+  });
+}
+
+export function useCreatePost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: PostCreate) => {
+      const result = await api.POST("/api/v1/posts", { body: payload });
+      return ensureOk(result.response, result.data, result.error, "创建文章失败");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: postKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+}
+
+export function useUpdatePost(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: PostUpdate) => {
+      const result = await api.PATCH("/api/v1/posts/{post_id}", {
+        params: { path: { post_id: id } },
+        body: payload,
+      });
+      return ensureOk(result.response, result.data, result.error, "保存文章失败");
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(postKeys.detail(id), data);
+      queryClient.invalidateQueries({ queryKey: postKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+}
+
+export function useDeletePost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const result = await api.DELETE("/api/v1/posts/{post_id}", {
+        params: { path: { post_id: id } },
+      });
+      if (!result.response.ok) throw new Error("删除文章失败");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: postKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+}
+
+export async function previewMarkdown(content: string): Promise<string> {
+  const result = await api.POST("/api/v1/posts/preview", {
+    body: { content },
+  });
+  return ensureOk(result.response, result.data, result.error, "预览渲染失败").html;
+}
+
+export function useSetPostStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      status,
+    }: {
+      id: string;
+      status: "draft" | "published";
+    }) => {
+      const result = await api.PATCH("/api/v1/posts/{post_id}", {
+        params: { path: { post_id: id } },
+        body: { status },
+      });
+      return ensureOk(result.response, result.data, result.error, "更新文章状态失败");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: postKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+}

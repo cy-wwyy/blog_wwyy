@@ -1,0 +1,209 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import type { components } from "@/lib/api/schema";
+import { formatDate } from "@/lib/format";
+
+type PostCard = components["schemas"]["PostCardPublic"];
+
+export function SearchOverlay({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<PostCard[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [searched, setSearched] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 30);
+    const previousOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      window.clearTimeout(timer);
+      document.documentElement.style.overflow = previousOverflow;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const trimmed = query.trim();
+    if (!trimmed) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setLoading(true);
+      try {
+        const response = await fetch(
+          `/api/v1/public/search?q=${encodeURIComponent(trimmed)}&limit=20`,
+          { signal: controller.signal }
+        );
+        if (!response.ok) throw new Error("search failed");
+        const data = (await response.json()) as { items: PostCard[] };
+        setResults(data.items);
+        setActiveIndex(0);
+        setSearched(true);
+      } catch (error) {
+        if ((error as Error).name !== "AbortError") {
+          setResults([]);
+          setSearched(true);
+        }
+      } finally {
+        setLoading(false);
+      }
+    }, 220);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, open]);
+
+  const go = useCallback(
+    (index: number) => {
+      const item = results[index];
+      if (!item) return;
+      onClose();
+      router.push(`/post/${item.slug}`);
+    },
+    [onClose, results, router]
+  );
+
+  function handleKeyDown(event: React.KeyboardEvent) {
+    if (event.key === "Escape") {
+      onClose();
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex((index) => Math.min(index + 1, Math.max(results.length - 1, 0)));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((index) => Math.max(index - 1, 0));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (results[activeIndex]) go(activeIndex);
+      else if (query.trim()) {
+        onClose();
+        router.push(`/search?q=${encodeURIComponent(query.trim())}`);
+      }
+    }
+  }
+
+  if (!open) return null;
+
+  const trimmedQuery = query.trim();
+  const visibleResults = trimmedQuery ? results : [];
+
+  return (
+    <div
+      className="search-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="搜索文章"
+      onKeyDown={handleKeyDown}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="search-modal">
+        <div className="search-header">
+          <span className="search-icon" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+          </span>
+          <input
+            ref={inputRef}
+            className="search-input"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="搜索文章标题、摘要或正文…"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <button
+            type="button"
+            className="search-close"
+            onClick={onClose}
+            aria-label="关闭搜索"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+        <div className="search-results">
+          {loading && results.length === 0 ? (
+            <div className="search-empty">搜索中…</div>
+          ) : null}
+          {!loading && trimmedQuery && searched && visibleResults.length === 0 ? (
+            <div className="search-empty">没有找到相关文章</div>
+          ) : null}
+          {!trimmedQuery ? (
+            <div className="search-empty">
+              输入关键词搜索文章，支持标题、摘要与正文
+              <span className="search-kbd">↑↓ 选择</span>
+              <span className="search-kbd">↵ 打开</span>
+              <span className="search-kbd">esc 关闭</span>
+            </div>
+          ) : null}
+          {visibleResults.map((item, index) => (
+            <Link
+              key={item.id}
+              href={`/post/${item.slug}`}
+              className={
+                "search-result-item" + (index === activeIndex ? " is-active" : "")
+              }
+              onMouseEnter={() => setActiveIndex(index)}
+              onClick={onClose}
+            >
+              <div className="search-result-item__title">
+                {item.title}
+                <span className="search-arrow" aria-hidden="true">
+                  →
+                </span>
+              </div>
+              {item.summary ? (
+                <div className="search-result-item__excerpt">{item.summary}</div>
+              ) : null}
+              <div className="search-result-item__meta">
+                <span className="search-result-item__tags">
+                  {item.tags.slice(0, 3).map((tag) => (
+                    <span key={tag.id} className="search-result-item__tag">
+                      {tag.name}
+                    </span>
+                  ))}
+                </span>
+                <span className="search-result-item__date">
+                  {formatDate(item.published_at)}
+                </span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

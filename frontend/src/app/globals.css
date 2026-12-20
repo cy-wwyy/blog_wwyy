@@ -342,3 +342,476 @@
     animation: admin-page-in 0.35s ease both;
   }
 }
+
+/* ── Admin rich text editor (Lexical) ───────────────────────── */
+.admin-lexical .lexical-shell {
+  overflow: hidden;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.admin-lexical .lexical-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(59, 130, 246, 0.04);
+}
+
+.admin-lexical .lexical-toolbar-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--border);
+}
+
+.admin-lexical .lexical-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+  cursor: pointer;
+}
+
+.admin-lexical .lexical-toolbar-btn:hover {
+  background: rgba(59, 130, 246, 0.1);
+  color: var(--foreground);
+}
+
+.admin-lexical .lexical-toolbar-btn.is-active {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(59, 130, 246, 0.25);
+  color: var(--primary);
+}
+
+.admin-lexical .lexical-editor {
+  min-height: 460px;
+  padding: 20px 22px;
+  outline: none;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--foreground);
+}
+
+.admin-lexical .lexical-editor p {
+  margin: 0 0 0.8em;
+}
+
+.admin-lexical .lexical-editor .lex-p:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.admin-lexical .lex-h1 {
+  margin: 0.6em 0 0.4em;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.admin-lexical .lex-h2 {
+  margin: 1.2em 0 0.5em;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.admin-lexical .lex-h3 {
+  margin: 1em 0 0.4em;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.admin-lexical .lex-h4 {
+  margin: 0.8em 0 0.3em;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.admin-lexical .lex-quote {
+  margin: 0.8em 0;
+  padding: 4px 0 4px 14px;
+  border-left: 3px solid rgba(59, 130, 246, 0.4);
+  color: var(--muted-foreground);
+}
+
+.admin-lexical .lex-ul,
+.admin-lexical .lex-ol {
+  margin: 0 0 0.8em;
+  padding-left: 1.5em;
+}
+
+.admin-lexical .lex-ul {
+  list-style: disc;
+}
+
+.admin-lexical .lex-ol {
+  list-style: decimal;
+}
+
+.admin-lexical .lex-li {
+  margin: 4px 0;
+}
+
+.admin-lexical .lex-checklist {
+  list-style: none;
+  padding-left: 0.2em;
+}
+
+.admin-lexical .lex-bold {
+  font-weight: 700;
+}
+
+.admin-lexical .lex-italic {
+  font-style: italic;
+}
+
+.admin-lexical .lex-underline {
+  text-decoration: underline;
+}
+
+.admin-lexical .lex-strike {
+  text-decoration: line-through;
+}
+
+.admin-lexical .lex-inline-code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(59, 130, 246, 0.08);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.admin-lexical .lex-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.admin-lexical .lex-code {
+  margin: 0.8em 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(59, 130, 246, 0.12);
+  background: #0e1731;
+  color: #e6edf7;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+.admin-lexical .lex-table {
+  width: 100%;
+  margin: 0.8em 0;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.admin-lexical .lex-table th,
+.admin-lexical .lex-table td {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.admin-lexical .lex-image {
+  display: block;
+  max-width: 100%;
+  margin: 8px auto;
+  border-radius: 8px;
+}
+
+.admin-lexical .lex-image--selected {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.admin-lexical .lex-raw-block {
+  margin: 0.8em 0;
+  padding: 10px 12px;
+  border: 1px dashed rgba(59, 130, 246, 0.35);
+  border-radius: 8px;
+  background: rgba(59, 130, 246, 0.04);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--muted-foreground);
+  white-space: pre-wrap;
+}
+
+.admin-lexical .lex-raw-block__label {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--font-sans, ui-sans-serif);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--primary);
+  opacity: 0.75;
+}
+
+.admin-lexical .lex-placeholder {
+  position: absolute;
+  top: 20px;
+  left: 22px;
+  color: var(--muted-foreground);
+  pointer-events: none;
+  font-size: 15px;
+}
+
+.admin-lexical .lexical-editor-wrap {
+  position: relative;
+}
+
+/* ── Admin markdown preview (rendered HTML) ─────────────────── */
+.admin-markdown-preview {
+  font-size: 14.5px;
+  line-height: 1.8;
+  color: var(--foreground);
+  overflow-wrap: break-word;
+}
+
+.admin-markdown-preview > :first-child {
+  margin-top: 0;
+}
+
+.admin-markdown-preview p {
+  margin: 0 0 1em;
+}
+
+.admin-markdown-preview h1,
+.admin-markdown-preview h2,
+.admin-markdown-preview h3,
+.admin-markdown-preview h4 {
+  color: var(--foreground);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.admin-markdown-preview h2 {
+  margin: 24px 0 10px;
+  font-size: 20px;
+}
+
+.admin-markdown-preview h3 {
+  margin: 18px 0 8px;
+  font-size: 17px;
+}
+
+.admin-markdown-preview strong {
+  color: var(--foreground);
+}
+
+.admin-markdown-preview a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.admin-markdown-preview ul,
+.admin-markdown-preview ol {
+  margin: 0 0 1em;
+  padding-left: 1.5em;
+}
+
+.admin-markdown-preview ul {
+  list-style: disc;
+}
+
+.admin-markdown-preview ol {
+  list-style: decimal;
+}
+
+.admin-markdown-preview li {
+  margin: 4px 0;
+}
+
+.admin-markdown-preview blockquote {
+  margin: 1em 0;
+  padding: 4px 0 4px 14px;
+  border-left: 3px solid rgba(59, 130, 246, 0.4);
+  color: var(--muted-foreground);
+}
+
+.admin-markdown-preview code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(59, 130, 246, 0.08);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.admin-markdown-preview table {
+  width: 100%;
+  margin: 1em 0;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.admin-markdown-preview th,
+.admin-markdown-preview td {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.admin-markdown-preview th {
+  background: rgba(59, 130, 246, 0.06);
+  font-weight: 600;
+}
+
+.admin-markdown-preview img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 0.6em 0;
+}
+
+.admin-markdown-preview .codeblock {
+  margin: 1em 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(59, 130, 246, 0.14);
+  background: #0e1731;
+  color: #e6edf7;
+}
+
+.admin-markdown-preview .codeblock__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  padding: 0 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: rgba(230, 237, 247, 0.65);
+}
+
+.admin-markdown-preview .codeblock pre {
+  margin: 0;
+  padding: 10px 0;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.admin-markdown-preview .codeblock pre code {
+  display: block;
+  min-width: 100%;
+  width: max-content;
+  padding: 0;
+  background: none;
+  font-size: 1em;
+}
+
+.admin-markdown-preview .codeblock .ln {
+  display: block;
+  padding-right: 14px;
+  counter-increment: ln;
+}
+
+.admin-markdown-preview .codeblock pre code {
+  counter-reset: ln;
+}
+
+.admin-markdown-preview .codeblock .ln::before {
+  content: counter(ln);
+  display: inline-block;
+  width: 34px;
+  margin-right: 10px;
+  padding-right: 8px;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: right;
+  color: rgba(230, 237, 247, 0.35);
+  user-select: none;
+}
+
+.admin-markdown-preview .codeblock :is(.k, .kc, .kd, .kn, .kp, .kr, .kt, .ow) {
+  color: #93c5fd;
+}
+
+.admin-markdown-preview .codeblock :is(.s, .s1, .s2, .sd, .se, .sh, .si, .sx, .sr, .sa) {
+  color: #fcd34d;
+}
+
+.admin-markdown-preview .codeblock :is(.c, .c1, .cm, .cs, .cp, .ch) {
+  color: #7c8aa5;
+}
+
+.admin-markdown-preview .codeblock :is(.m, .mi, .mf, .mh, .mo, .nb, .bp) {
+  color: #6ee7b7;
+}
+
+.admin-markdown-preview .codeblock :is(.nf, .nc, .nn, .nt, .nd, .fm) {
+  color: #c4b5fd;
+  font-weight: 600;
+}
+
+/* ── Clawd crab (all public themes) ─────────────────────────── */
+.clawd-crab-root {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.clawd-crab-root.is-hidden {
+  display: none;
+}
+
+.clawd-crab-root canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.clawd-crab__sign {
+  position: absolute;
+  display: block;
+  padding: 2px 8px;
+  border: 2px solid #8b5a2b;
+  border-radius: 2px;
+  background: #fbf1dc;
+  box-shadow: 2px 2px 0 #141413;
+  color: #141413;
+  font-family: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, -100%) scale(0.88);
+  transform-origin: 50% 100%;
+  transition:
+    opacity 0.15s ease,
+    transform 0.18s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.clawd-crab__sign.is-visible {
+  opacity: 1;
+  transform: translate(-50%, -100%) scale(1);
+}

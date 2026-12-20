@@ -241,3 +241,9 @@ reference/
 
 # Project: OS
 .DS_Store
+
+# Project: runtime uploads
+backend/uploads/
+
+# Project: local scratch / acceptance screenshots
+.scratch/

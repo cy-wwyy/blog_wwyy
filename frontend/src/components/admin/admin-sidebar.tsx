@@ -3,16 +3,21 @@
 import type { LucideIcon } from "lucide-react";
 import {
   BellIcon,
+  BookOpenIcon,
   FeatherIcon,
+  FilesIcon,
   FileTextIcon,
   FolderTreeIcon,
   GlobeIcon,
   ImageIcon,
   LayoutDashboardIcon,
+  LinkIcon,
+  MessageSquareIcon,
   PaletteIcon,
   SettingsIcon,
   TagsIcon,
   UserRoundIcon,
+  ZapIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -47,6 +52,11 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { href: "/admin/categories", label: "分类", icon: FolderTreeIcon },
       { href: "/admin/tags", label: "标签", icon: TagsIcon },
       { href: "/admin/media", label: "媒体", icon: ImageIcon },
+      { href: "/admin/pages", label: "页面", icon: FilesIcon },
+      { href: "/admin/comments", label: "评论", icon: MessageSquareIcon },
+      { href: "/admin/memos", label: "闪念", icon: ZapIcon },
+      { href: "/admin/shelf", label: "书影", icon: BookOpenIcon },
+      { href: "/admin/links", label: "友链", icon: LinkIcon },
     ],
   },
   {

@@ -19,13 +19,15 @@ SessionDep = Annotated[Session, Depends(get_db)]
 SessionTokenDep = Annotated[str | None, Cookie(alias=settings.SESSION_COOKIE_NAME)]
 
 
-def get_current_user(session: SessionDep, session_token: SessionTokenDep = None) -> User:
+def get_optional_user(
+    session: SessionDep, session_token: SessionTokenDep = None
+) -> User | None:
     if not session_token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not authenticated",
-        )
-    user = crud.get_user_by_session_token(session, session_token)
+        return None
+    return crud.get_user_by_session_token(session, session_token)
+
+
+def get_current_user(user: Annotated[User | None, Depends(get_optional_user)]) -> User:
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -35,3 +37,4 @@ def get_current_user(session: SessionDep, session_token: SessionTokenDep = None)
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+OptionalUser = Annotated[User | None, Depends(get_optional_user)]

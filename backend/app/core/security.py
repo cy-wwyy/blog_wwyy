@@ -4,6 +4,8 @@ import secrets
 from pwdlib import PasswordHash
 from pwdlib.hashers.argon2 import Argon2Hasher
 
+from app.core.config import settings
+
 _password_hasher = PasswordHash((Argon2Hasher(),))
 SESSION_TOKEN_BYTES = 32
 
@@ -22,3 +24,9 @@ def generate_session_token() -> str:
 
 def hash_session_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def hash_visitor(ip: str, user_agent: str) -> str:
+    """Stable anonymous visitor fingerprint for like de-duplication."""
+    payload = f"{ip}|{user_agent}|{settings.VISITOR_HASH_SALT}"
+    return hashlib.sha256(payload.encode()).hexdigest()
