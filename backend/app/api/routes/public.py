@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime
+import uuid
+from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from typing import Annotated
 from xml.sax.saxutils import escape as xml_escape
@@ -16,9 +17,10 @@ from app import crud
 from app.api.deps import OptionalUser, SessionDep
 from app.api.request_utils import visitor_hash
 from app.core.config import settings
-from app.core.markdown import make_excerpt, render_markdown
+from app.core.markdown import extract_toc, make_excerpt, render_markdown
 from app.core.media import media_url
-from app.core.security import verify_password
+from app.core.security import verify_password, verify_preview_token
+from app.core.time import normalize_utc, shanghai_today
 from app.models import (
     ArchiveMonth,
     ArchiveYear,
@@ -49,8 +51,15 @@ from app.models import (
     PostNavItem,
     PostStatus,
     PostTag,
+    PostView,
+    PostViewResponse,
     PostVisibility,
+    RandomPostResponse,
     SearchResponse,
+    Series,
+    SeriesPostsResponse,
+    SeriesPublic,
+    SeriesWithCount,
     ShelfItem,
     ShelfItemPublic,
     ShelfKind,
@@ -61,8 +70,10 @@ from app.models import (
     TagPostsResponse,
     TagPublic,
     TagWithCount,
+    TocItem,
     UnlockRequest,
     UnlockResponse,
+    utc_now,
 )
 
 router = APIRouter(prefix="/public", tags=["public"])
@@ -72,10 +83,15 @@ def _pages(total: int, page_size: int) -> int:
     return max(1, math.ceil(total / page_size))
 
 
+def _visible_now():
+    return or_(col(Post.published_at).is_(None), col(Post.published_at) <= utc_now())
+
+
 def _public_filter() -> tuple:
     return (
         Post.status == PostStatus.PUBLISHED.value,
         Post.visibility == PostVisibility.PUBLIC.value,
+        _visible_now(),
     )
 
 
@@ -110,6 +126,9 @@ def _tag_counts(session: Session) -> list[TagWithCount]:
 def _find_published_post(session: Session, slug: str) -> Post:
     post = session.exec(select(Post).where(col(Post.slug) == slug)).first()
     if post is None or post.status != PostStatus.PUBLISHED.value:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
+    published_at = normalize_utc(post.published_at)
+    if published_at is not None and published_at > utc_now():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
     return post
 
@@ -168,16 +187,33 @@ def get_home(session: SessionDep) -> HomeResponse:
         hero_post = latest_posts[0]
     hero_card = crud.build_post_cards(session, [hero_post])[0] if hero_post else None
 
-    popular_statement = select(Post).where(*_public_filter())
-    if hero_post is not None:
-        popular_statement = popular_statement.where(Post.id != hero_post.id)
-    popular_posts = list(
-        session.exec(
-            popular_statement.order_by(
-                col(Post.views).desc(), col(Post.published_at).desc()
-            ).limit(4)
+    # Popular: rank by views collected in the last 30 days, then all-time views.
+    since = shanghai_today() - timedelta(days=29)
+    recent_rows = session.exec(
+        select(col(PostView.post_id), func.count())
+        .where(col(PostView.viewed_on) >= since)
+        .group_by(col(PostView.post_id))
+    ).all()
+    recent_views = {post_id: int(count) for post_id, count in recent_rows}
+    popular_candidates = [
+        post
+        for post in session.exec(
+            select(Post)
+            .where(*_public_filter())
+            .order_by(col(Post.views).desc(), col(Post.published_at).desc())
+            .limit(200)
         ).all()
+        if hero_post is None or post.id != hero_post.id
+    ]
+    popular_candidates.sort(
+        key=lambda post: (
+            recent_views.get(post.id, 0),
+            post.views,
+            normalize_utc(post.published_at or post.created_at) or utc_now(),
+        ),
+        reverse=True,
     )
+    popular_posts = popular_candidates[:4]
     comment_rows = session.exec(
         select(Comment, Post)
         .join(Post, col(Post.id) == col(Comment.post_id))
@@ -293,6 +329,116 @@ def _related_posts(session: Session, post: Post, exclude_ids: set) -> list[PostC
     return crud.build_post_cards(session, chosen)
 
 
+def _series_posts_for_post(session: Session, post: Post) -> list[PostBrief]:
+    if not post.series_id:
+        return []
+    rows = list(
+        session.exec(
+            select(Post)
+            .where(*_public_filter(), col(Post.series_id) == post.series_id)
+            .order_by(
+                col(Post.series_order).asc(),
+                col(Post.published_at).asc(),
+                col(Post.id).asc(),
+            )
+        ).all()
+    )
+    result = [PostBrief(id=item.id, title=item.title, slug=item.slug) for item in rows]
+    if all(item.id != post.id for item in result):
+        result.append(PostBrief(id=post.id, title=post.title, slug=post.slug))
+    return result
+
+
+def _build_post_detail(
+    session: Session,
+    post: Post,
+    *,
+    visitor: str,
+    locked: bool,
+    include_navigation: bool = True,
+) -> PostDetailPublic:
+    content_html = None if locked else render_markdown(post.content)
+    toc = (
+        [
+            TocItem(id=str(item["id"]), text=str(item["text"]), level=int(item["level"]))
+            for item in extract_toc(content_html)
+        ]
+        if content_html
+        else []
+    )
+    card = crud.build_post_cards(session, [post])[0]
+    prev_post = None
+    next_post = None
+    related: list[PostCardPublic] = []
+    if include_navigation:
+        ordered = list(
+            session.exec(
+                select(Post)
+                .where(*_public_filter())
+                .order_by(col(Post.published_at).asc(), col(Post.id).asc())
+            ).all()
+        )
+        ordered_ids = [item.id for item in ordered]
+        index = ordered_ids.index(post.id) if post.id in ordered_ids else -1
+        prev_post = ordered[index - 1] if index > 0 else None
+        next_post = ordered[index + 1] if 0 <= index < len(ordered) - 1 else None
+        exclude_ids = {post.id}
+        if prev_post:
+            exclude_ids.add(prev_post.id)
+        if next_post:
+            exclude_ids.add(next_post.id)
+        related = _related_posts(session, post, exclude_ids)
+    return PostDetailPublic(
+        **card.model_dump(),
+        content_html=content_html,
+        locked=locked,
+        has_password=bool(post.password_hash),
+        liked=crud.is_post_liked(session, post.id, visitor),
+        updated_at=post.updated_at,
+        toc=toc,
+        series_posts=_series_posts_for_post(session, post),
+        prev=PostNavItem(id=prev_post.id, title=prev_post.title, slug=prev_post.slug)
+        if prev_post
+        else None,
+        next=PostNavItem(id=next_post.id, title=next_post.title, slug=next_post.slug)
+        if next_post
+        else None,
+        related=related,
+    )
+
+
+@router.get("/random-post")
+def get_random_post(session: SessionDep) -> RandomPostResponse:
+    post = session.exec(
+        select(Post).where(*_public_filter()).order_by(func.random()).limit(1)
+    ).first()
+    if post is None:
+        return RandomPostResponse(post=None)
+    return RandomPostResponse(
+        post=PostBrief(id=post.id, title=post.title, slug=post.slug)
+    )
+
+
+@router.get("/preview/{post_id}")
+def get_preview_post(
+    post_id: uuid.UUID,
+    token: str,
+    session: SessionDep,
+) -> PostDetailPublic:
+    if not verify_preview_token(post_id, token):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Post not found"
+        )
+    post = session.get(Post, post_id)
+    if post is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Post not found"
+        )
+    return _build_post_detail(
+        session, post, visitor="preview", locked=False, include_navigation=False
+    )
+
+
 @router.get("/posts/{slug}")
 def get_public_post(
     slug: str,
@@ -304,47 +450,28 @@ def get_public_post(
     _ensure_can_view(post, current_user)
     is_author = current_user is not None and post.author_id == current_user.id
     locked = bool(post.password_hash) and not is_author
-
-    post.views += 1
-    session.add(post)
-    session.commit()
-    session.refresh(post)
-
-    card = crud.build_post_cards(session, [post])[0]
-    visitor = visitor_hash(request)
-
-    ordered = list(
-        session.exec(
-            select(Post)
-            .where(*_public_filter())
-            .order_by(col(Post.published_at).asc(), col(Post.id).asc())
-        ).all()
+    return _build_post_detail(
+        session, post, visitor=visitor_hash(request), locked=locked
     )
-    ordered_ids = [item.id for item in ordered]
-    index = ordered_ids.index(post.id) if post.id in ordered_ids else -1
-    prev_post = ordered[index - 1] if index > 0 else None
-    next_post = ordered[index + 1] if 0 <= index < len(ordered) - 1 else None
-    exclude_ids = {post.id}
-    if prev_post:
-        exclude_ids.add(prev_post.id)
-    if next_post:
-        exclude_ids.add(next_post.id)
-    related = _related_posts(session, post, exclude_ids)
 
-    return PostDetailPublic(
-        **card.model_dump(),
-        content_html=None if locked else render_markdown(post.content),
-        locked=locked,
-        has_password=bool(post.password_hash),
-        liked=crud.is_post_liked(session, post.id, visitor),
-        prev=PostNavItem(id=prev_post.id, title=prev_post.title, slug=prev_post.slug)
-        if prev_post
-        else None,
-        next=PostNavItem(id=next_post.id, title=next_post.title, slug=next_post.slug)
-        if next_post
-        else None,
-        related=related,
+
+@router.post("/posts/{slug}/view")
+def record_post_view(
+    slug: str,
+    request: Request,
+    session: SessionDep,
+    current_user: OptionalUser,
+) -> PostViewResponse:
+    post = _find_published_post(session, slug)
+    _ensure_can_view(post, current_user)
+    if current_user is not None and post.author_id == current_user.id:
+        return PostViewResponse(views=post.views, counted=False)
+    if post.password_hash:
+        return PostViewResponse(views=post.views, counted=False)
+    counted, views = crud.record_post_view(
+        session, post, visitor=visitor_hash(request), viewed_on=shanghai_today()
     )
+    return PostViewResponse(views=views, counted=counted)
 
 
 @router.post("/posts/{slug}/unlock")
@@ -616,6 +743,86 @@ def search_posts(
     )
 
 
+def _series_public(series: Series) -> SeriesPublic:
+    return SeriesPublic(
+        id=series.id,
+        name=series.name,
+        slug=series.slug,
+        description=series.description,
+    )
+
+
+@router.get("/series")
+def list_public_series(session: SessionDep) -> list[SeriesWithCount]:
+    series_rows = list(
+        session.exec(select(Series).order_by(col(Series.name))).all()
+    )
+    posts = list(
+        session.exec(
+            select(Post)
+            .where(*_public_filter(), col(Post.series_id).is_not(None))
+            .order_by(col(Post.published_at).desc(), col(Post.id).desc())
+        ).all()
+    )
+    grouped: dict[uuid.UUID, list[Post]] = {}
+    for post in posts:
+        if post.series_id:
+            grouped.setdefault(post.series_id, []).append(post)
+    return [
+        SeriesWithCount(
+            **_series_public(series).model_dump(),
+            post_count=len(grouped.get(series.id, [])),
+            latest_posts=[
+                PostBrief(id=post.id, title=post.title, slug=post.slug)
+                for post in grouped.get(series.id, [])[:3]
+            ],
+        )
+        for series in series_rows
+    ]
+
+
+@router.get("/series/{slug}")
+def get_public_series(
+    slug: str,
+    session: SessionDep,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> SeriesPostsResponse:
+    series = session.exec(select(Series).where(col(Series.slug) == slug)).first()
+    if series is None:
+        raise HTTPException(status_code=404, detail="Series not found")
+    total = int(
+        session.exec(
+            select(func.count())
+            .select_from(Post)
+            .where(*_public_filter(), col(Post.series_id) == series.id)
+        ).one()
+    )
+    posts = list(
+        session.exec(
+            select(Post)
+            .where(*_public_filter(), col(Post.series_id) == series.id)
+            .order_by(
+                col(Post.series_order).asc(),
+                col(Post.published_at).asc(),
+                col(Post.id).asc(),
+            )
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        ).all()
+    )
+    return SeriesPostsResponse(
+        series=_series_public(series),
+        posts=PostListResponse(
+            items=crud.build_post_cards(session, posts),
+            total=total,
+            page=page,
+            page_size=page_size,
+            pages=_pages(total, page_size),
+        ),
+    )
+
+
 @router.get("/pages/{slug}")
 def get_public_page(slug: str, session: SessionDep) -> PagePublic:
     page = session.exec(
@@ -782,9 +989,11 @@ def get_sitemap(session: SessionDep) -> Response:
         "/archives",
         "/categories",
         "/tags",
+        "/series",
         "/memos",
         "/shelf",
         "/links",
+        "/guestbook",
     ]
     pages = session.exec(
         select(Page).where(col(Page.is_published).is_(True))
@@ -797,6 +1006,8 @@ def get_sitemap(session: SessionDep) -> Response:
     paths.extend(f"/category/{category.slug}" for category in categories)
     tags = session.exec(select(Tag)).all()
     paths.extend(f"/tag/{tag.slug}" for tag in tags)
+    series_rows = session.exec(select(Series)).all()
+    paths.extend(f"/series/{series.slug}" for series in series_rows)
     entries = "".join(
         f"<url><loc>{xml_escape(_absolute_url(path))}</loc></url>" for path in paths
     )

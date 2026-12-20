@@ -222,7 +222,13 @@ function HeartIcon({ filled = false }: { filled?: boolean }) {
   );
 }
 
-export function PublicComments({ postSlug }: { postSlug: string }) {
+export function PublicComments({
+  postSlug,
+  commentsEnabled = true,
+}: {
+  postSlug: string;
+  commentsEnabled?: boolean;
+}) {
   const [comments, setComments] = useState<CommentNode[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -323,16 +329,18 @@ export function PublicComments({ postSlug }: { postSlug: string }) {
                 <HeartIcon filled={node.liked} />
                 {node.like_count > 0 ? <span>{node.like_count}</span> : null}
               </button>
-              <button
-                type="button"
-                className="comment-action comment-reply-btn"
-                onClick={() => {
-                  setReplyTo({ id: node.id, name: node.author_name });
-                  setNotice(null);
-                }}
-              >
-                回复
-              </button>
+              {commentsEnabled ? (
+                <button
+                  type="button"
+                  className="comment-action comment-reply-btn"
+                  onClick={() => {
+                    setReplyTo({ id: node.id, name: node.author_name });
+                    setNotice(null);
+                  }}
+                >
+                  回复
+                </button>
+              ) : null}
             </span>
           </div>
           <div className="comment-content">{node.content}</div>
@@ -382,17 +390,21 @@ export function PublicComments({ postSlug }: { postSlug: string }) {
         <div className="comments-empty">还没有评论，来说两句吧。</div>
       ) : null}
       <div className="comments-list">{comments.map((item) => renderComment(item))}</div>
-      <div className="comment-editor">
-        <h3 className="comment-editor__title">发表评论</h3>
-        <CommentForm
-          postSlug={postSlug}
-          onSubmitted={(message) => {
-            setNotice(message);
-            setLoading(true);
-            setRefreshKey((key) => key + 1);
-          }}
-        />
-      </div>
+      {commentsEnabled ? (
+        <div className="comment-editor">
+          <h3 className="comment-editor__title">发表评论</h3>
+          <CommentForm
+            postSlug={postSlug}
+            onSubmitted={(message) => {
+              setNotice(message);
+              setLoading(true);
+              setRefreshKey((key) => key + 1);
+            }}
+          />
+        </div>
+      ) : (
+        <div className="comment-notice">评论已关闭。</div>
+      )}
     </section>
   );
 }

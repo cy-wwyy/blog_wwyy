@@ -5,17 +5,20 @@ import {
   ExternalLinkIcon,
   MessageSquareIcon,
   ReplyIcon,
+  SearchIcon,
   Trash2Icon,
   XIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminPager } from "@/components/admin/media-picker-dialog";
+import { ReplyTemplates } from "@/components/admin/reply-templates";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -32,6 +35,15 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,11 +51,13 @@ import { toast } from "@/components/ui/toast";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   useAdminComments,
+  useBatchComments,
   useDeleteComment,
   useModerateComment,
   useReplyComment,
   type CommentAdmin,
 } from "@/hooks/use-comments";
+import { useAdminPosts } from "@/hooks/use-posts";
 import { formatDateTime } from "@/lib/format";
 import { COMMENT_STATUS_LABEL } from "@/lib/labels";
 
@@ -54,20 +68,71 @@ const PAGE_SIZE = 20;
 export function AdminCommentsView() {
   const [filter, setFilter] = useState<Filter>("pending");
   const [page, setPage] = useState(1);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [postId, setPostId] = useState("all");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [replying, setReplying] = useState<CommentAdmin | null>(null);
   const [replyText, setReplyText] = useState("");
   const [deleting, setDeleting] = useState<CommentAdmin | null>(null);
+  const [batchDeleting, setBatchDeleting] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch(searchInput.trim());
+      setPage(1);
+      setSelected(new Set());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
   const commentsQuery = useAdminComments({
     status: filter === "all" ? "" : filter,
+    postId: postId === "all" ? undefined : postId,
+    q: search,
     page,
     pageSize: PAGE_SIZE,
   });
+  const postsQuery = useAdminPosts({ page: 1, pageSize: 50, sort: "updated" });
   const moderate = useModerateComment();
   const replyComment = useReplyComment();
   const deleteComment = useDeleteComment();
+  const batchComments = useBatchComments();
 
   const data = commentsQuery.data;
+  const items = data?.items ?? [];
+  const allSelected = items.length > 0 && items.every((item) => selected.has(item.id));
+
+  function changePage(next: number) {
+    setPage(next);
+    setSelected(new Set());
+  }
+
+  function toggleSelected(id: string, checked: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function toggleAll(checked: boolean) {
+    setSelected(checked ? new Set(items.map((item) => item.id)) : new Set());
+  }
+
+  async function handleBatch(action: "approve" | "reject" | "delete") {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    try {
+      const result = await batchComments.mutateAsync({ ids, action });
+      toast.add({ title: `已处理 ${result.updated} 条评论`, type: "success" });
+      setSelected(new Set());
+      if (action === "delete") setBatchDeleting(false);
+    } catch (error) {
+      toast.add({ title: "批量操作失败", description: (error as Error).message, type: "error" });
+    }
+  }
 
   async function setStatus(comment: CommentAdmin, status: "approved" | "pending" | "rejected") {
     try {
@@ -121,6 +186,7 @@ export function AdminCommentsView() {
             if (next === "pending" || next === "approved" || next === "rejected" || next === "all") {
               setFilter(next);
               setPage(1);
+              setSelected(new Set());
             }
           }}
         >
@@ -133,10 +199,84 @@ export function AdminCommentsView() {
           <ToggleGroupItem value="rejected">已拒绝</ToggleGroupItem>
           <ToggleGroupItem value="all">全部</ToggleGroupItem>
         </ToggleGroup>
-        {data ? (
-          <span className="text-xs text-muted-foreground">当前筛选共 {data.total} 条</span>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            value={postId}
+            onValueChange={(value) => {
+              setPostId(String(value ?? "all"));
+              setPage(1);
+              setSelected(new Set());
+            }}
+          >
+            <SelectTrigger className="w-40">
+              <SelectValue>
+                {postId === "all"
+                  ? "全部文章"
+                  : (postsQuery.data?.items ?? []).find((post) => post.id === postId)
+                      ?.title ?? "全部文章"}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="all">全部文章</SelectItem>
+                {(postsQuery.data?.items ?? []).map((post) => (
+                  <SelectItem key={post.id} value={post.id}>
+                    {post.title}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          <div className="relative w-44">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="pl-8"
+              placeholder="搜索昵称、邮箱或内容"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+            />
+          </div>
+        </div>
       </section>
+
+      {selected.size > 0 ? (
+        <section className="admin-glass-card flex flex-wrap items-center gap-2 rounded-2xl p-3">
+          <Checkbox
+            checked={allSelected}
+            onCheckedChange={(checked) => toggleAll(Boolean(checked))}
+            aria-label="全选当前页"
+          />
+          <span className="text-sm text-muted-foreground">已选 {selected.size} 条</span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={batchComments.isPending}
+            onClick={() => void handleBatch("approve")}
+          >
+            <CheckIcon data-icon="inline-start" />
+            批量通过
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={batchComments.isPending}
+            onClick={() => void handleBatch("reject")}
+          >
+            <XIcon data-icon="inline-start" />
+            批量拒绝
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="text-destructive hover:text-destructive"
+            disabled={batchComments.isPending}
+            onClick={() => setBatchDeleting(true)}
+          >
+            <Trash2Icon data-icon="inline-start" />
+            批量删除
+          </Button>
+        </section>
+      ) : null}
 
       {commentsQuery.isPending ? (
         <div className="flex flex-col gap-3">
@@ -165,11 +305,28 @@ export function AdminCommentsView() {
         </section>
       ) : (
         <>
+          <div className="flex items-center gap-2 px-1">
+            <Checkbox
+              checked={allSelected}
+              onCheckedChange={(checked) => toggleAll(Boolean(checked))}
+              aria-label="全选当前页"
+            />
+            <span className="text-xs text-muted-foreground">
+              全选当前页 · 当前筛选共 {data.total} 条留言/评论
+            </span>
+          </div>
           <div className="flex flex-col gap-3">
             {data.items.map((comment) => (
               <article key={comment.id} className="admin-glass-card rounded-2xl p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
+                    <Checkbox
+                      checked={selected.has(comment.id)}
+                      onCheckedChange={(checked) =>
+                        toggleSelected(comment.id, Boolean(checked))
+                      }
+                      aria-label={`选择 ${comment.author_name} 的评论`}
+                    />
                     <span className="admin-quick-icon grid size-9 shrink-0 place-items-center rounded-full text-sm font-semibold">
                       {comment.author_name.slice(0, 1).toUpperCase()}
                     </span>
@@ -281,7 +438,7 @@ export function AdminCommentsView() {
             page={page}
             pages={Math.max(1, Math.ceil(data.total / PAGE_SIZE))}
             total={data.total}
-            onPage={setPage}
+            onPage={changePage}
           />
         </>
       )}
@@ -306,6 +463,7 @@ export function AdminCommentsView() {
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="comment-reply-content">回复内容</FieldLabel>
+              <ReplyTemplates currentText={replyText} onPick={setReplyText} />
               <Textarea
                 id="comment-reply-content"
                 value={replyText}
@@ -336,6 +494,16 @@ export function AdminCommentsView() {
         confirmLabel="删除评论"
         pending={deleteComment.isPending}
         onConfirm={() => void handleDelete()}
+      />
+
+      <ConfirmDialog
+        open={batchDeleting}
+        onOpenChange={setBatchDeleting}
+        title="批量删除评论"
+        description={`确定删除选中的 ${selected.size} 条评论吗？其下的回复也会一并删除。`}
+        confirmLabel="批量删除"
+        pending={batchComments.isPending}
+        onConfirm={() => void handleBatch("delete")}
       />
     </>
   );

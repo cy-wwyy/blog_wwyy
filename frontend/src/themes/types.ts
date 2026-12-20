@@ -8,9 +8,12 @@ import type {
   HomeResponse,
   MemoPublicListResponse,
   PagePublic,
+  PostBrief,
   PostDetailPublic,
   PostListResponse,
   SearchResponse,
+  SeriesPostsResponse,
+  SeriesWithCount,
   ShelfListPublicResponse,
   SiteConfigPublic,
   TagPostsResponse,
@@ -24,6 +27,7 @@ export interface ThemeShellProps {
   categoryCount: number;
   tagCount: number;
   categories: CategoryWithCount[];
+  randomPost: PostBrief | null;
   children: ReactNode;
 }
 
@@ -40,6 +44,7 @@ export interface PostListPageProps {
 export interface PostDetailPageProps {
   site: SiteConfigPublic;
   post: PostDetailPublic;
+  preview?: boolean;
 }
 
 export interface ArchivesPageProps {
@@ -96,6 +101,21 @@ export interface SearchPageProps {
   site: SiteConfigPublic;
   query: string;
   data: SearchResponse;
+  tags?: TagWithCount[];
+}
+
+export interface SeriesListPageProps {
+  site: SiteConfigPublic;
+  data: SeriesWithCount[];
+}
+
+export interface SeriesPageProps {
+  site: SiteConfigPublic;
+  data: SeriesPostsResponse;
+}
+
+export interface GuestbookPageProps {
+  site: SiteConfigPublic;
 }
 
 export interface FootprintsPageProps {
@@ -128,6 +148,9 @@ export interface ThemeDefinition {
   Shelf: ComponentType<ShelfPageProps>;
   Links: ComponentType<LinksPageProps>;
   Search: ComponentType<SearchPageProps>;
+  SeriesList: ComponentType<SeriesListPageProps>;
+  SeriesPage: ComponentType<SeriesPageProps>;
+  Guestbook: ComponentType<GuestbookPageProps>;
   Footprints: ComponentType<FootprintsPageProps>;
   Albums: ComponentType<AlbumsPageProps>;
 }

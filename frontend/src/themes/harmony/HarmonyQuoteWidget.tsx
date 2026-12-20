@@ -9,9 +9,9 @@ import { dateParts } from "@/lib/format";
 const QUOTES = [
   { text: "我歌君起舞，潦倒略相同。", author: "陈师道《除夜对酒赠少章》" },
   { text: "种一棵树最好的时间是十年前，其次是现在。", author: "谚语" },
-  { text: "写作本身就是对抗遗忘最好的方式。", author: "述尔" },
+  { text: "写作本身就是对抗遗忘最好的方式。", author: "微云" },
   { text: "慢慢来，比较快。", author: "佚名" },
-  { text: "保持好奇，保持记录。", author: "述尔" },
+  { text: "保持好奇，保持记录。", author: "微云" },
 ];
 
 function greeting(hour: number): string {
@@ -79,7 +79,7 @@ export function HarmonyQuoteWidget({ image }: { image: string | null }) {
             aria-hidden="true"
             style={{ height: "100%" }}
           >
-            述
+            微
           </div>
         )}
       </div>

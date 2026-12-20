@@ -29,6 +29,15 @@ export type FriendLinkPublicListResponse =
   components["schemas"]["FriendLinkPublicListResponse"];
 export type CommentPublic = components["schemas"]["CommentPublic"];
 export type CommentListResponse = components["schemas"]["CommentListResponse"];
+export type PostBrief = components["schemas"]["PostBrief"];
+export type PostCardPublicOrNull = PostCardPublic | null;
+export type SeriesPublic = components["schemas"]["SeriesPublic"];
+export type SeriesWithCount = components["schemas"]["SeriesWithCount"];
+export type SeriesPostsResponse = components["schemas"]["SeriesPostsResponse"];
+export type RandomPostResponse = components["schemas"]["RandomPostResponse"];
+export type TocItem = components["schemas"]["TocItem"];
+export type GuestbookMessagePublic = components["schemas"]["GuestbookMessagePublic"];
+export type GuestbookListResponse = components["schemas"]["GuestbookListResponse"];
 
 export class PublicApiError extends Error {
   status: number;
@@ -85,6 +94,32 @@ export function getPost(slug: string): Promise<PostDetailPublic> {
   return publicApiGet<PostDetailPublic>(`/public/posts/${encodeURIComponent(slug)}`, {
     forwardCookies: true,
   });
+}
+
+export function getPreviewPost(id: string, token: string): Promise<PostDetailPublic> {
+  return publicApiGet<PostDetailPublic>(
+    `/public/preview/${encodeURIComponent(id)}`,
+    { query: { token } }
+  );
+}
+
+export function getRandomPost(): Promise<RandomPostResponse> {
+  return publicApiGet<RandomPostResponse>("/public/random-post");
+}
+
+export function getSeriesList(): Promise<SeriesWithCount[]> {
+  return publicApiGet<SeriesWithCount[]>("/public/series");
+}
+
+export function getSeries(
+  slug: string,
+  page = 1,
+  pageSize = 20
+): Promise<SeriesPostsResponse> {
+  return publicApiGet<SeriesPostsResponse>(
+    `/public/series/${encodeURIComponent(slug)}`,
+    { query: { page, page_size: pageSize } }
+  );
 }
 
 export function getPosts(params: {

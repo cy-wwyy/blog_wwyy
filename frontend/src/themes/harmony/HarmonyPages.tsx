@@ -5,7 +5,9 @@ import Link from "next/link";
 import { dateDay, dateParts, formatDate, formatDateTime } from "@/lib/format";
 import type { CategoryWithCount, ShelfItemPublic } from "@/lib/public-api";
 import { ArticleEnhancer } from "@/themes/shared/ArticleEnhancer";
+import { Highlight } from "@/themes/shared/Highlight";
 import { Pagination } from "@/themes/shared/Pagination";
+import { PublicGuestbook } from "@/themes/shared/PublicGuestbook";
 import type {
   AboutPageProps,
   AlbumsPageProps,
@@ -13,11 +15,14 @@ import type {
   CategoriesPageProps,
   CategoryPageProps,
   FootprintsPageProps,
+  GuestbookPageProps,
   LinksPageProps,
   MemosPageProps,
   PageViewProps,
   PostListPageProps,
   SearchPageProps,
+  SeriesListPageProps,
+  SeriesPageProps,
   ShelfPageProps,
   TagPageProps,
   TagsPageProps,
@@ -468,7 +473,7 @@ export function HarmonyLinks({ data }: LinksPageProps) {
   );
 }
 
-export function HarmonySearch({ query, data }: SearchPageProps) {
+export function HarmonySearch({ query, data, tags = [] }: SearchPageProps) {
   return (
     <div>
       <PageHeader title="搜索" desc="按标题、摘要与正文搜索文章。" />
@@ -500,9 +505,13 @@ export function HarmonySearch({ query, data }: SearchPageProps) {
                   href={`/post/${item.slug}`}
                   className="hm-search-item"
                 >
-                  <div className="hm-search-item__title">{item.title}</div>
+                  <div className="hm-search-item__title">
+                    <Highlight text={item.title} query={query} />
+                  </div>
                   {item.summary ? (
-                    <div className="hm-search-item__excerpt">{item.summary}</div>
+                    <div className="hm-search-item__excerpt">
+                      <Highlight text={item.summary} query={query} />
+                    </div>
                   ) : null}
                   <div className="hm-search-item__meta">
                     {item.tags.slice(0, 3).map((tag) => (
@@ -517,9 +526,112 @@ export function HarmonySearch({ query, data }: SearchPageProps) {
             </div>
           </>
         ) : (
-          <div className="empty-state">输入关键词开始搜索。</div>
+          <div className="hm-search-suggest">
+            <p>输入关键词开始搜索，或者看看这些热门标签：</p>
+            <div className="hm-tags-cloud">
+              {tags.slice(0, 12).map((tag) => (
+                <Link
+                  key={tag.id}
+                  href={`/search?q=${encodeURIComponent(tag.name)}`}
+                  className="hm-tag-chip"
+                >
+                  {tag.name}
+                  <em>{tag.post_count}</em>
+                </Link>
+              ))}
+            </div>
+          </div>
         )}
       </div>
+    </div>
+  );
+}
+
+export function HarmonySeriesList({ site, data }: SeriesListPageProps) {
+  return (
+    <div className="hm-layout">
+      <div className="hm-main">
+        <PageHeader title="系列" desc="把同一主题的文章串成可以一口气读完的专栏。" />
+        {data.length === 0 ? (
+          <div className="hm-panel empty-state">还没有系列。</div>
+        ) : (
+          <div className="hm-cat-grid">
+            {data.map((series) => (
+              <article key={series.id} className="hm-cat-card">
+                <div className="hm-cat-card__head">
+                  <Link href={`/series/${series.slug}`} className="hm-cat-card__name">
+                    {series.name}
+                  </Link>
+                  <span className="hm-cat-card__count">{series.post_count} 篇</span>
+                </div>
+                {series.description ? (
+                  <p className="hm-cat-card__desc">{series.description}</p>
+                ) : null}
+                {series.latest_posts.length > 0 ? (
+                  <div className="hm-cat-card__latest">
+                    {series.latest_posts.map((post) => (
+                      <Link key={post.id} href={`/post/${post.slug}`}>
+                        {post.title}
+                      </Link>
+                    ))}
+                  </div>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+      <HarmonySidebar site={site} showProfile />
+    </div>
+  );
+}
+
+export function HarmonySeriesPage({ site, data }: SeriesPageProps) {
+  const { series, posts } = data;
+  return (
+    <div className="hm-layout">
+      <div className="hm-main">
+        <PageHeader
+          title={series.name}
+          desc={[series.description, `共 ${posts.total} 篇文章 · 按系列顺序阅读`]
+            .filter(Boolean)
+            .join(" · ")}
+        />
+        {posts.items.length > 0 ? (
+          <div className="hm-post-grid">
+            {posts.items.map((post) => (
+              <HarmonyPostCard key={post.id} post={post} />
+            ))}
+          </div>
+        ) : (
+          <div className="hm-panel empty-state">这个系列下还没有文章。</div>
+        )}
+        <Pagination
+          page={posts.page}
+          pages={posts.pages}
+          hrefFor={(page) =>
+            page <= 1 ? `/series/${series.slug}` : `/series/${series.slug}?page=${page}`
+          }
+        />
+        <div className="hm-series-home">
+          <Link href="/series" className="hm-mini-link">
+            ← 全部系列
+          </Link>
+        </div>
+      </div>
+      <HarmonySidebar site={site} showProfile />
+    </div>
+  );
+}
+
+export function HarmonyGuestbook({ site }: GuestbookPageProps) {
+  return (
+    <div className="hm-layout">
+      <div className="hm-main">
+        <PageHeader title="留言板" desc="路过的话，留个名字和想说的话吧。" />
+        <PublicGuestbook commentsEnabled={site.site.comments_enabled} />
+      </div>
+      <HarmonySidebar site={site} showProfile />
     </div>
   );
 }

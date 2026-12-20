@@ -19,6 +19,11 @@ export function FlavorPostCard({ post }: { post: PostCardPublic }) {
         ) : null}
         <div className="post-card__meta meta-text">
           {post.is_pinned ? <span className="badge badge--top">置顶</span> : null}
+          {post.series ? (
+            <Link href={`/series/${post.series.slug}`} className="badge">
+              系列 · {post.series.name}
+            </Link>
+          ) : null}
           <time dateTime={post.published_at ?? undefined}>
             {formatDate(post.published_at)}
           </time>

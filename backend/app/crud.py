@@ -1,17 +1,20 @@
 """Database access functions."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from pydantic import ValidationError
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
 from app.core.markdown import make_excerpt, reading_minutes
 from app.core.media import media_url as build_media_url
-from app.core.security import hash_session_token, verify_password
+from app.core.security import hash_session_token, preview_token, verify_password
+from app.core.time import normalize_utc
 from app.models import (
+    AdminSettingsPublic,
     AppearanceSettings,
     AuthorPublic,
     AuthSession,
@@ -22,8 +25,12 @@ from app.models import (
     CommentLike,
     CommentPublic,
     CommentStatus,
+    GuestbookAdminRead,
+    GuestbookMessage,
+    GuestbookMessagePublic,
     Media,
     Notification,
+    NotificationSettings,
     NotificationType,
     Post,
     PostAdminDetail,
@@ -32,7 +39,10 @@ from app.models import (
     PostLike,
     PostStatus,
     PostTag,
+    PostView,
     PostVisibility,
+    Series,
+    SeriesPublic,
     SiteConfig,
     SiteConfigPublic,
     SiteSetting,
@@ -185,14 +195,15 @@ def delete_notification(session: Session, notification_id: uuid.UUID) -> bool:
 
 # ── Site settings ────────────────────────────────────────────────────────────
 
-SETTING_MODELS: dict[str, type[SiteConfig] | type[SocialLinks] | type[AppearanceSettings]] = {
+SETTING_MODELS: dict[str, type[Any]] = {
     "site": SiteConfig,
     "social": SocialLinks,
     "appearance": AppearanceSettings,
+    "notify": NotificationSettings,
 }
 
 
-def get_site_config(session: Session) -> SiteConfigPublic:
+def _load_settings(session: Session) -> dict[str, Any]:
     stored: dict[str, dict[str, Any]] = {}
     settings_rows = session.exec(
         select(SiteSetting).where(col(SiteSetting.key).in_(list(SETTING_MODELS)))
@@ -220,17 +231,39 @@ def get_site_config(session: Session) -> SiteConfigPublic:
         if author is not None
         else AuthorPublic(username="admin", display_name="admin", bio=None)
     )
+    return {
+        "site": parse(SiteConfig, "site"),
+        "social": parse(SocialLinks, "social"),
+        "appearance": parse(AppearanceSettings, "appearance"),
+        "author": author_public,
+        "notifications": parse(NotificationSettings, "notify"),
+    }
+
+
+def get_site_config(session: Session) -> SiteConfigPublic:
+    data = _load_settings(session)
     return SiteConfigPublic(
-        site=parse(SiteConfig, "site"),
-        social=parse(SocialLinks, "social"),
-        appearance=parse(AppearanceSettings, "appearance"),
-        author=author_public,
+        site=data["site"],
+        social=data["social"],
+        appearance=data["appearance"],
+        author=data["author"],
+    )
+
+
+def get_admin_site_config(session: Session) -> AdminSettingsPublic:
+    data = _load_settings(session)
+    return AdminSettingsPublic(
+        site=data["site"],
+        social=data["social"],
+        appearance=data["appearance"],
+        author=data["author"],
+        notifications=data["notifications"],
     )
 
 
 def update_site_setting(
     session: Session, *, key: str, value: dict[str, Any], user_id: uuid.UUID
-) -> SiteConfigPublic:
+) -> AdminSettingsPublic:
     model = SETTING_MODELS.get(key)
     if model is None:
         raise KeyError(key)
@@ -248,7 +281,7 @@ def update_site_setting(
         existing.updated_at = utc_now()
         session.add(existing)
     session.commit()
-    return get_site_config(session)
+    return get_admin_site_config(session)
 
 
 # ── Post serialization ───────────────────────────────────────────────────────
@@ -271,6 +304,7 @@ def build_post_cards(session: Session, posts: list[Post]) -> list[PostCardPublic
     post_ids = [post.id for post in posts]
     category_ids = list({post.category_id for post in posts if post.category_id})
     media_ids = list({post.cover_media_id for post in posts if post.cover_media_id})
+    series_ids = list({post.series_id for post in posts if post.series_id})
 
     categories = (
         {
@@ -280,6 +314,21 @@ def build_post_cards(session: Session, posts: list[Post]) -> list[PostCardPublic
             ).all()
         }
         if category_ids
+        else {}
+    )
+    series_map = (
+        {
+            series.id: SeriesPublic(
+                id=series.id,
+                name=series.name,
+                slug=series.slug,
+                description=series.description,
+            )
+            for series in session.exec(
+                select(Series).where(col(Series.id).in_(series_ids))
+            ).all()
+        }
+        if series_ids
         else {}
     )
     media_map = (
@@ -328,12 +377,19 @@ def build_post_cards(session: Session, posts: list[Post]) -> list[PostCardPublic
                 category=to_category_public(category) if category else None,
                 tags=tags_by_post.get(post.id, []),
                 like_count=like_counts.get(post.id, 0),
+                series=series_map.get(post.series_id) if post.series_id else None,
             )
         )
     return cards
 
 
 def build_admin_post_item(post: Post, card: PostCardPublic) -> PostAdminListItem:
+    published_at = normalize_utc(post.published_at)
+    is_scheduled = bool(
+        post.status == PostStatus.PUBLISHED.value
+        and published_at is not None
+        and published_at > utc_now()
+    )
     return PostAdminListItem(
         id=card.id,
         title=card.title,
@@ -346,8 +402,10 @@ def build_admin_post_item(post: Post, card: PostCardPublic) -> PostAdminListItem
         reading_minutes=card.reading_minutes,
         cover_url=card.cover_url,
         category=card.category,
+        series=card.series,
         tags=card.tags,
         published_at=card.published_at,
+        is_scheduled=is_scheduled,
         created_at=post.created_at,
         updated_at=post.updated_at,
     )
@@ -367,7 +425,38 @@ def build_admin_post_detail(session: Session, post: Post) -> PostAdminDetail:
         content=post.content,
         category_id=post.category_id,
         cover_media_id=post.cover_media_id,
+        series_id=post.series_id,
+        series_order=post.series_order,
+        preview_token=preview_token(post.id),
     )
+
+
+def record_post_view(
+    session: Session, post: Post, *, visitor: str, viewed_on: date
+) -> tuple[bool, int]:
+    """Count a view once per visitor/post/day; returns (counted, total_views)."""
+    existing = session.exec(
+        select(PostView).where(
+            PostView.post_id == post.id,
+            PostView.visitor_hash == visitor,
+            PostView.viewed_on == viewed_on,
+        )
+    ).first()
+    if existing is not None:
+        return False, post.views
+    session.add(
+        PostView(post_id=post.id, visitor_hash=visitor, viewed_on=viewed_on)
+    )
+    post.views += 1
+    session.add(post)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        session.refresh(post)
+        return False, post.views
+    session.refresh(post)
+    return True, post.views
 
 
 def get_post_tag_ids(session: Session, post_id: uuid.UUID) -> list[uuid.UUID]:
@@ -474,6 +563,68 @@ def build_comment_tree(
     for root in roots:
         root.replies.sort(key=lambda item: item.created_at)
     return roots
+
+
+def build_guestbook_tree(
+    messages: list[GuestbookMessage],
+) -> list[GuestbookMessagePublic]:
+    nodes: dict[uuid.UUID, GuestbookMessagePublic] = {}
+    for message in messages:
+        nodes[message.id] = GuestbookMessagePublic(
+            id=message.id,
+            parent_id=message.parent_id,
+            author_name=message.author_name,
+            author_website=message.author_website,
+            content=message.content,
+            is_author=message.is_author,
+            created_at=message.created_at,
+        )
+    roots: list[GuestbookMessagePublic] = []
+    for message in messages:
+        node = nodes[message.id]
+        parent = nodes.get(message.parent_id) if message.parent_id else None
+        if parent is not None:
+            parent.replies.append(node)
+        else:
+            roots.append(node)
+    roots.sort(key=lambda item: item.created_at, reverse=True)
+    for root in roots:
+        root.replies.sort(key=lambda item: item.created_at)
+    return roots
+
+
+def build_admin_guestbook(
+    session: Session, messages: list[GuestbookMessage]
+) -> list[GuestbookAdminRead]:
+    parent_ids = list({message.parent_id for message in messages if message.parent_id})
+    parents = (
+        {
+            parent.id: parent
+            for parent in session.exec(
+                select(GuestbookMessage).where(col(GuestbookMessage.id).in_(parent_ids))
+            ).all()
+        }
+        if parent_ids
+        else {}
+    )
+    items: list[GuestbookAdminRead] = []
+    for message in messages:
+        parent = parents.get(message.parent_id) if message.parent_id else None
+        items.append(
+            GuestbookAdminRead(
+                id=message.id,
+                parent_id=message.parent_id,
+                parent_author_name=parent.author_name if parent else None,
+                author_name=message.author_name,
+                author_email=message.author_email,
+                author_website=message.author_website,
+                content=message.content,
+                status=CommentStatus(message.status),
+                is_author=message.is_author,
+                created_at=message.created_at,
+            )
+        )
+    return items
 
 
 def build_admin_comments(session: Session, comments: list[Comment]) -> list[CommentAdminRead]:

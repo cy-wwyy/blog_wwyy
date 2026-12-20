@@ -7,7 +7,34 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { components } from "@/lib/api/schema";
 import { formatDate } from "@/lib/format";
 
+import { Highlight } from "./Highlight";
+
 type PostCard = components["schemas"]["PostCardPublic"];
+type PopularTag = { id: string; name: string; slug: string };
+
+const RECENT_KEY = "blog-recent-searches";
+const MAX_RECENT = 6;
+
+function loadRecent(): string[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string").slice(0, MAX_RECENT)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function storeRecent(items: string[]) {
+  try {
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify(items));
+  } catch {
+    // ignore storage failures
+  }
+}
 
 export function SearchOverlay({
   open,
@@ -23,17 +50,44 @@ export function SearchOverlay({
   const [loading, setLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [searched, setSearched] = useState(false);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [popularTags, setPopularTags] = useState<PopularTag[]>([]);
 
   useEffect(() => {
     if (!open) return;
     const timer = window.setTimeout(() => inputRef.current?.focus(), 30);
     const previousOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = "hidden";
+    let cancelled = false;
+    const frame = window.requestAnimationFrame(() => setRecent(loadRecent()));
+    fetch("/api/v1/public/tags")
+      .then((response) => (response.ok ? response.json() : []))
+      .then((data: PopularTag[]) => {
+        if (!cancelled && Array.isArray(data)) setPopularTags(data.slice(0, 12));
+      })
+      .catch(() => {
+        // Suggestions are optional.
+      });
     return () => {
+      cancelled = true;
       window.clearTimeout(timer);
+      window.cancelAnimationFrame(frame);
       document.documentElement.style.overflow = previousOverflow;
     };
   }, [open]);
+
+  const rememberQuery = useCallback((term: string) => {
+    const trimmed = term.trim();
+    if (!trimmed) return;
+    setRecent((current) => {
+      const next = [trimmed, ...current.filter((item) => item !== trimmed)].slice(
+        0,
+        MAX_RECENT
+      );
+      storeRecent(next);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -71,10 +125,11 @@ export function SearchOverlay({
     (index: number) => {
       const item = results[index];
       if (!item) return;
+      rememberQuery(query);
       onClose();
       router.push(`/post/${item.slug}`);
     },
-    [onClose, results, router]
+    [onClose, query, rememberQuery, results, router]
   );
 
   function handleKeyDown(event: React.KeyboardEvent) {
@@ -90,10 +145,21 @@ export function SearchOverlay({
       event.preventDefault();
       if (results[activeIndex]) go(activeIndex);
       else if (query.trim()) {
+        rememberQuery(query);
         onClose();
         router.push(`/search?q=${encodeURIComponent(query.trim())}`);
       }
     }
+  }
+
+  function chooseTerm(term: string) {
+    setQuery(term);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
+  function clearRecent() {
+    setRecent([]);
+    storeRecent([]);
   }
 
   if (!open) return null;
@@ -162,12 +228,55 @@ export function SearchOverlay({
             <div className="search-empty">没有找到相关文章</div>
           ) : null}
           {!trimmedQuery ? (
-            <div className="search-empty">
-              输入关键词搜索文章，支持标题、摘要与正文
-              <span className="search-kbd">↑↓ 选择</span>
-              <span className="search-kbd">↵ 打开</span>
-              <span className="search-kbd">esc 关闭</span>
-            </div>
+            <>
+              {recent.length > 0 ? (
+                <div className="search-recent">
+                  <div className="search-recent__head">
+                    <span>最近搜索</span>
+                    <button type="button" className="search-recent__clear" onClick={clearRecent}>
+                      清除
+                    </button>
+                  </div>
+                  <div className="search-recent__list">
+                    {recent.map((term) => (
+                      <button
+                        key={term}
+                        type="button"
+                        className="search-recent__item"
+                        onClick={() => chooseTerm(term)}
+                      >
+                        {term}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {popularTags.length > 0 ? (
+                <div className="search-recent">
+                  <div className="search-recent__head">
+                    <span>热门标签</span>
+                  </div>
+                  <div className="search-recent__list">
+                    {popularTags.map((tag) => (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        className="search-recent__item"
+                        onClick={() => chooseTerm(tag.name)}
+                      >
+                        #{tag.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              <div className="search-empty">
+                输入关键词搜索文章，支持标题、摘要与正文
+                <span className="search-kbd">↑↓ 选择</span>
+                <span className="search-kbd">↵ 打开</span>
+                <span className="search-kbd">esc 关闭</span>
+              </div>
+            </>
           ) : null}
           {visibleResults.map((item, index) => (
             <Link
@@ -177,16 +286,21 @@ export function SearchOverlay({
                 "search-result-item" + (index === activeIndex ? " is-active" : "")
               }
               onMouseEnter={() => setActiveIndex(index)}
-              onClick={onClose}
+              onClick={() => {
+                rememberQuery(query);
+                onClose();
+              }}
             >
               <div className="search-result-item__title">
-                {item.title}
+                <Highlight text={item.title} query={trimmedQuery} />
                 <span className="search-arrow" aria-hidden="true">
                   →
                 </span>
               </div>
               {item.summary ? (
-                <div className="search-result-item__excerpt">{item.summary}</div>
+                <div className="search-result-item__excerpt">
+                  <Highlight text={item.summary} query={trimmedQuery} />
+                </div>
               ) : null}
               <div className="search-result-item__meta">
                 <span className="search-result-item__tags">

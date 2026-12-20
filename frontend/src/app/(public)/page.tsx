@@ -1,5 +1,11 @@
+import type { Metadata } from "next";
+
 import { getHome, getSiteConfig } from "@/lib/public-api";
 import { resolveTheme } from "@/themes/registry";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 export const instant = false;
 

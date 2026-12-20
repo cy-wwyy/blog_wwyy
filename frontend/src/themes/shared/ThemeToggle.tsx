@@ -1,8 +1,50 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 type Mode = "dark" | "light";
+type Pref = Mode | "system";
 
 const STORAGE_KEY = "blog-theme-mode";
+const CYCLE: Pref[] = ["light", "dark", "system"];
+
+function systemMode(): Mode {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function readStoredPref(): Pref | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw === "light" || raw === "dark" || raw === "system") return raw;
+  } catch {
+    // storage may be unavailable (private mode)
+  }
+  return null;
+}
+
+function applyPref(pref: Pref, persist: boolean) {
+  const root = document.documentElement;
+  root.dataset.themePref = pref;
+  if (pref === "system") {
+    root.dataset.mode = systemMode();
+    if (persist) {
+      try {
+        window.localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // ignore storage errors
+      }
+    }
+    return;
+  }
+  root.dataset.mode = pref;
+  if (persist) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, pref);
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
 
 function SunIcon() {
   return (
@@ -32,6 +74,25 @@ function MoonIcon() {
   );
 }
 
+function SystemIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2.5" y="4" width="19" height="13" rx="2" />
+      <path d="M8 21h8M12 17v4" />
+    </svg>
+  );
+}
+
 export function ThemeToggle({
   defaultMode,
   className = "btn-icon theme-toggle",
@@ -39,34 +100,52 @@ export function ThemeToggle({
   defaultMode: Mode;
   className?: string;
 }) {
-  function toggle() {
-    const root = document.documentElement;
-    const current: Mode =
-      root.dataset.mode === "light" || root.dataset.mode === "dark"
-        ? root.dataset.mode
-        : defaultMode;
-    const next: Mode = current === "dark" ? "light" : "dark";
-    root.dataset.mode = next;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // storage may be unavailable (private mode); the toggle still works for this page.
-    }
+  const [pref, setPref] = useState<Pref>(defaultMode);
+
+  useEffect(() => {
+    const stored = readStoredPref();
+    const initial: Pref = stored ?? defaultMode;
+    const frame = window.requestAnimationFrame(() => {
+      applyPref(initial, stored !== null);
+      setPref(initial);
+    });
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => {
+      if (readStoredPref() === "system") applyPref("system", false);
+    };
+    media.addEventListener("change", onChange);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      media.removeEventListener("change", onChange);
+    };
+  }, [defaultMode]);
+
+  function cycle() {
+    const current = readStoredPref() ?? pref;
+    const next = CYCLE[(CYCLE.indexOf(current) + 1) % CYCLE.length];
+    applyPref(next, true);
+    setPref(next);
   }
+
+  const label =
+    pref === "system" ? "跟随系统" : pref === "light" ? "浅色" : "深色";
 
   return (
     <button
       type="button"
       className={className}
-      onClick={toggle}
-      aria-label="切换深色/浅色主题"
-      title="切换深色/浅色主题"
+      onClick={cycle}
+      aria-label={`当前主题：${label}，点击切换`}
+      title={`当前：${label}（点击切换 浅色 / 深色 / 跟随系统）`}
     >
       <span className="theme-toggle__sun">
         <SunIcon />
       </span>
       <span className="theme-toggle__moon">
         <MoonIcon />
+      </span>
+      <span className="theme-toggle__system">
+        <SystemIcon />
       </span>
     </button>
   );

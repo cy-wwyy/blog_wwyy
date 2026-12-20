@@ -2,14 +2,23 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { CheckIcon, CopyIcon, ImageIcon, Trash2Icon, UploadIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import {
+  CheckIcon,
+  CopyIcon,
+  ImageIcon,
+  SearchIcon,
+  Trash2Icon,
+  UploadIcon,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminPager } from "@/components/admin/media-picker-dialog";
 import { AdminPageActions } from "@/components/admin/page-actions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -24,11 +33,33 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
-import { useAdminMedia, useDeleteMedia, useUploadMedia, type MediaItem } from "@/hooks/use-media";
+import {
+  useAdminMedia,
+  useDeleteMedia,
+  useUploadMedia,
+  type MediaItem,
+  type MediaListOptions,
+} from "@/hooks/use-media";
 import { formatDateTime } from "@/lib/format";
+
+const SORT_LABELS: Record<NonNullable<MediaListOptions["sort"]>, string> = {
+  newest: "最新上传",
+  oldest: "最早上传",
+  name: "按文件名",
+  size: "按文件大小",
+};
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -39,13 +70,29 @@ function formatBytes(bytes: number): string {
 export function AdminMediaView() {
   const [page, setPage] = useState(1);
   const [uploading, setUploading] = useState(false);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<NonNullable<MediaListOptions["sort"]>>("newest");
+  const [unusedOnly, setUnusedOnly] = useState(false);
   const [preview, setPreview] = useState<MediaItem | null>(null);
   const [deleting, setDeleting] = useState<MediaItem | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const mediaQuery = useAdminMedia(page, 24);
+  const mediaQuery = useAdminMedia(page, 24, {
+    q: search,
+    sort,
+    unused: unusedOnly,
+  });
   const uploadMedia = useUploadMedia();
   const deleteMedia = useDeleteMedia();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
   async function handleUpload(files: FileList | null) {
     if (!files || files.length === 0) return;
@@ -113,6 +160,51 @@ export function AdminMediaView() {
         </Button>
       </AdminPageActions>
 
+      <section className="admin-glass-card flex flex-wrap items-center gap-3 rounded-2xl p-4">
+        <div className="relative min-w-48 flex-1">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="pl-8"
+            placeholder="搜索图片文件名"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+          />
+        </div>
+        <Select
+          value={sort}
+          onValueChange={(value) => {
+            const next = value as NonNullable<MediaListOptions["sort"]> | null;
+            if (next && next in SORT_LABELS) {
+              setSort(next);
+              setPage(1);
+            }
+          }}
+        >
+          <SelectTrigger className="w-32">
+            <SelectValue>{SORT_LABELS[sort]}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {(Object.keys(SORT_LABELS) as Array<keyof typeof SORT_LABELS>).map((key) => (
+                <SelectItem key={key} value={key}>
+                  {SORT_LABELS[key]}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+          <Checkbox
+            checked={unusedOnly}
+            onCheckedChange={(checked) => {
+              setUnusedOnly(Boolean(checked));
+              setPage(1);
+            }}
+          />
+          仅看未使用
+        </label>
+      </section>
+
       {mediaQuery.isPending ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {Array.from({ length: 8 }).map((_, index) => (
@@ -142,11 +234,11 @@ export function AdminMediaView() {
             {data.items.map((media) => (
               <article
                 key={media.id}
-                className="admin-glass-card group flex flex-col overflow-hidden rounded-2xl"
+                className="admin-glass-card group relative flex flex-col overflow-hidden rounded-2xl"
               >
                 <button
                   type="button"
-                  className="aspect-[4/3] overflow-hidden bg-muted"
+                  className="relative aspect-[4/3] overflow-hidden bg-muted"
                   onClick={() => setPreview(media)}
                   aria-label={`预览 ${media.original_name}`}
                 >
@@ -156,6 +248,14 @@ export function AdminMediaView() {
                     loading="lazy"
                     className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                   />
+                  {!media.is_used ? (
+                    <Badge
+                      variant="outline"
+                      className="absolute top-2 left-2 bg-background/90 text-[10px]"
+                    >
+                      未引用
+                    </Badge>
+                  ) : null}
                 </button>
                 <div className="flex flex-col gap-1.5 p-3">
                   <p className="truncate text-[13px] font-medium" title={media.original_name}>

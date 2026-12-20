@@ -31,7 +31,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "博客",
     sub: "blog",
     isActive: (pathname) =>
-      ["/post", "/archives", "/categories", "/category", "/tags", "/tag"].some(
+      ["/post", "/archives", "/categories", "/category", "/tags", "/tag", "/series"].some(
         (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
       ),
   },
@@ -54,7 +54,8 @@ const NAV_ITEMS: NavItem[] = [
     href: "/about",
     label: "关于",
     sub: "about",
-    isActive: (pathname) => pathname.startsWith("/about"),
+    isActive: (pathname) =>
+      pathname.startsWith("/about") || pathname.startsWith("/guestbook"),
   },
 ];
 
@@ -342,6 +343,12 @@ export function FlavorHeader({
                   desc: `${tagCount} 个标签，常写的排在前面`,
                   internal: true,
                 },
+                {
+                  href: "/series",
+                  name: "系列",
+                  desc: "按系列连读的专栏文章",
+                  internal: true,
+                },
               ].map((link, index) => (
                 <Link
                   key={link.href}
@@ -389,6 +396,11 @@ export function FlavorHeader({
                   name: "订阅本站",
                   desc: "RSS 订阅，新文章不错过",
                 },
+                {
+                  href: "/guestbook",
+                  name: "留言板",
+                  desc: "留下你的问候与足迹",
+                },
               ].map((link) => (
                 <Link
                   key={link.href}
@@ -411,6 +423,32 @@ export function FlavorHeader({
                 >
                   <span className="flyout__name">GitHub</span>
                   <span className="flyout__desc">代码与开源项目</span>
+                  <ArrowIcon className="flyout__arrow" />
+                </a>
+              ) : null}
+              {site.social.x_url ? (
+                <a
+                  href={site.social.x_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flyout__link"
+                  onClick={() => setOpenSub(null)}
+                >
+                  <span className="flyout__name">X</span>
+                  <span className="flyout__desc">短想法与动态</span>
+                  <ArrowIcon className="flyout__arrow" />
+                </a>
+              ) : null}
+              {site.social.bilibili_url ? (
+                <a
+                  href={site.social.bilibili_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flyout__link"
+                  onClick={() => setOpenSub(null)}
+                >
+                  <span className="flyout__name">哔哩哔哩</span>
+                  <span className="flyout__desc">视频与日常记录</span>
                   <ArrowIcon className="flyout__arrow" />
                 </a>
               ) : null}
@@ -488,6 +526,7 @@ export function FlavorHeader({
             { href: "/archives", label: "归档" },
             { href: "/categories", label: "分类" },
             { href: "/tags", label: "标签" },
+            { href: "/series", label: "系列" },
           ].map((link) => (
             <Link
               key={link.href}
@@ -528,6 +567,13 @@ export function FlavorHeader({
           >
             正在做的事
           </Link>
+          <Link
+            href="/guestbook"
+            className="sheet__row"
+            onClick={() => setMenuOpen(false)}
+          >
+            留言板
+          </Link>
           {site.social.github_url ? (
             <a
               href={site.social.github_url}
@@ -537,6 +583,28 @@ export function FlavorHeader({
               onClick={() => setMenuOpen(false)}
             >
               GitHub
+            </a>
+          ) : null}
+          {site.social.x_url ? (
+            <a
+              href={site.social.x_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="sheet__row"
+              onClick={() => setMenuOpen(false)}
+            >
+              X
+            </a>
+          ) : null}
+          {site.social.bilibili_url ? (
+            <a
+              href={site.social.bilibili_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="sheet__row"
+              onClick={() => setMenuOpen(false)}
+            >
+              哔哩哔哩
             </a>
           ) : null}
           <a href="/feed.xml" className="sheet__row" onClick={() => setMenuOpen(false)}>

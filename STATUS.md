@@ -1,10 +1,62 @@
 # 项目状态与交接说明
 
-> 更新时间：2026-12-20（后台布局重构、HarmonyHues 主题改造与配色评审修复已提交交接版）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+> 更新时间：2026-12-20（第二轮功能打磨：内容/新功能、前台体验、后台打磨已完成，**工作区未提交，待用户验收**）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+
+## 本轮功能打磨（2026-12-20 第二轮，工作区未提交，待用户验收）
+
+> 用户要求：足迹/相册先不做；其余按「一、内容/新功能 → 二、前台体验 → 三、后台/编辑器」逐项更新，由我自审核、用户最终验收。改动全部在当前工作区（`git status` 可见，未 commit / 未 push）；新迁移 `9a4c2f1d7e3b` 已 `alembic upgrade head` 到开发库；`frontend/src/lib/api/schema.d.ts` 已重新生成。未重建 Docker 镜像。
+
+### 一、内容 / 新功能
+- **阅读量修复 + 站内统计**：
+  - `GET /api/v1/public/posts/{slug}` 不再产生副作用（刷新不再 +1）；新增 `POST /api/v1/public/posts/{slug}/view`，按「文章 + 访客指纹（IP+UA）+ 上海日期」在 `post_views` 表去重，同一访客同一天同一篇只计一次（`Post.views` 仅在首次计入时 +1）；作者本人访问、带访问密码的文章不计入。
+  - 前台文章页阅读数改为共享 `PostViews`（客户端挂载时上报一次并更新显示），SSR 首屏显示数据库当前值。
+  - 新表 `post_views`（post_id, visitor_hash, viewed_on 复合主键），首页「热门文章」改为近 30 天阅读量优先、再按总阅读量排序；`/public/home` 的 popular 逻辑在 `public.py` 内。
+  - 后台概览新增今日访问（PV/独立访客）、近 7 日访问、近 14 天每日趋势柱状图（`daily_views`，含摘要表供读屏）；`OverviewResponse` 新增 `views_today/visitors_today/views_7d/visitors_7d/daily_views`。
+- **定时发布 + 草稿预览**：复用 `published_at`：状态已发布且 `published_at` 在未来即「定时发布」，公开筛选统一排除未来时间（列表/详情/搜索/归档/feed/sitemap/分类/系列/上下篇均生效），到期自动可见。后台列表/概览显示「定时发布」徽章；编辑器设置里新增「发布时间（北京时间）」datetime-local（留空=立即发布）。草稿/定时预览：`GET /api/v1/public/preview/{post_id}?token=`（token 为 HMAC(post_id, VISITOR_HASH_SALT) 前 32 位，`PostAdminDetail.preview_token` 返回）；编辑器顶栏新增「预览」新标签页打开 `/preview/[id]?token=...`（预览页隐藏评论/点赞/分享/阅读计数，带右下角草稿提示）。**注意：更改 `VISITOR_HASH_SALT` 会让已有预览链接失效**。
+- **系列/专栏**：新表 `series`，`posts.series_id`（SET NULL）+ `posts.series_order`；后台 `/admin/series` CRUD（名称/slug/简介，删除只解除关联）；公开 `GET /public/series`、`/public/series/{slug}`（按 `series_order` 升序）；前台新增 `/series`、`/series/[slug]`（两套主题页面）、文章卡片系列徽章、文章页系列导航框（`SeriesNav`），两套主题导航/页脚加「系列」入口；编辑器设置里选择系列与顺序。
+- **留言板**：新表 `guestbook_messages` + 公开 `GET/POST /public/guestbook`（待审核、蜜罐、20 秒频率限制、一层回复、受 `comments_enabled` 开关控制、写通知并可触发外部通知）+ 后台 `/admin/guestbook`（搜索、状态筛选、批量通过/拒绝/删除、回复、回复模板）；前台 `/guestbook`（两套主题，共享 `PublicGuestbook` 复用评论样式）与导航/页脚入口。
+- **文章历史版本**：新表 `post_revisions`；`PATCH /api/v1/posts/{id}` 修改已发布文章的标题/摘要/正文（或从草稿首次发布）时自动保存旧快照，每篇保留最近 20 条（自动清理）；接口 `GET /api/v1/posts/{id}/revisions`、`POST .../revisions/{rid}/restore`（恢复前先把当前内容另存为快照）、`DELETE .../revisions/{rid}`；编辑器顶栏「历史」打开右侧 Sheet：查看内容、恢复（确认弹窗）。
+- **评论/留言通知增强**：`site_settings` 新键 `notify`（`NotificationSettings`：`webhook_enabled/webhook_url/email_enabled/email_to`）；后台站点设置新增「新评论通知」卡片；`app/core/notify.py` 在评论/留言创建后异步（daemon 线程）POST Webhook JSON（event/title/content/author/url/created_at）或发邮件；SMTP 通过后端环境变量 `SMTP_HOST/SMTP_PORT/SMTP_USERNAME/SMTP_PASSWORD/SMTP_FROM/SMTP_TLS/SMTP_SSL/SMTP_TIMEOUT` 配置（`.env.example` 已加注释示例），未配置 SMTP 时跳过邮件并记 warning。失败不影响请求。
+- **数据导出/备份**：`GET /api/v1/backup/export.json`（全量 JSON：设置、分类、标签、系列、文章（不含 password_hash）、标签关联、历史版本、页面、闪念、书影、友链、评论、留言、媒体元数据）与 `GET /api/v1/backup/markdown.zip`（posts/*.md + pages/*.md 带 front matter、memos.md、README）；后台站点设置「数据备份」卡片一键下载。**只做了导出，未做导入；Markdown 包不含图片文件**。
+- 占位身份清理：`HarmonyQuoteWidget` 的「述尔」和封面首字「述」改为「微云/微」；`seed_demo.py` 的 SEO 关键词、关于页文案、友链改为微云（未重跑 seed）。
+
+### 二、前台体验（两套主题）
+- **SEO / 分享基础**：`(public)/layout.tsx` 新增 `generateMetadata`（title 模板、description、keywords、OpenGraph、Twitter Card、canonical、RSS alternate，`metadataBase` 取 `site_url` 或 `NEXT_PUBLIC_SITE_URL/SITE_BASE_URL`，非法 URL 回退 localhost）+ 全站 `WebSite` JSON-LD；文章页 `generateMetadata`（article OG、canonical）+ `BlogPosting` JSON-LD；`/robots.txt` 路由（动态读取 `site_url`，屏蔽 `/admin`、`/login`、`/preview`，指向 sitemap）；`app/not-found.tsx` 404 与 `app/error.tsx` 错误页（`.site-error-*` 全局样式，支持 `data-mode` 浅色）。**未做动态 OG 图片生成**，直接用封面/头图/头像。
+- **TOC + 阅读进度 + 标题锚点**：后端 `extract_toc` 从渲染结果提取 h2/h3 id 放入 `PostDetailPublic.toc`；共享 `ArticleToc`（滚动高亮）、`ReadingProgress` 顶部进度条（reduced-motion 隐藏）；`ArticleEnhancer` 给 h2/h3/h4 追加 hover `#` 锚点，点击复制带 hash 的当前 URL；两套主题文章页接入。
+- **文章分享 + 最后更新**：`PostDetailPublic.updated_at` 在文章 meta 中显示更新日期（与发布日期不同时）；共享 `ShareBar`（复制链接、`navigator.share` 降级为复制、微博分享）；**未做二维码**。
+- **图片体验**：`ArticleEnhancer` 设置 `decoding=async`，未加载图片淡入（`img-fade` / `is-loaded`），两套主题 CSS。
+- **搜索增强**：`SearchOverlay` 增加最近搜索（localStorage `blog-recent-searches`，最多 6 条，可清除、点击回填）、热门标签建议（打开时取 `/public/tags`）、结果关键词高亮（共享 `Highlight`）；`/search` 页也高亮标题/摘要，无关键词时展示热门标签（页面服务端传 `tags`）。
+- **主题切换三态**：`ThemeToggle` 支持 浅色/深色/跟随系统（localStorage 仍为 `blog-theme-mode`；`system` 用 `matchMedia` 解析并监听变化；根 `layout.tsx` 内联脚本同步处理 `system`；`data-theme-pref` + 显示器图标，两套主题 CSS 适配）。首次无存储仍用主题默认模式。
+- **侧栏/页脚小玩意**：`runningDays` + `site_started_at` 页脚显示「已运行 N 天」；Harmony 侧栏新增「探索」小组件（随便看看/系列/留言板/RSS）与运行天数；Flavor 页脚新增「随便看看」和系列/留言链接；新增 `GET /public/random-post`；ICP 备案号显示在两套主题页脚；社交链接新增 X / 哔哩哔哩（后台可配，前台页脚/关于菜单展示）；Harmony 额外展示 GitHub/X/哔哩哔哩/邮箱。
+
+### 三、后台 / 编辑器
+- **文章列表**：多选复选框（当前页全选/批量发布/批量撤回/批量删除，删除有确认）；新增按标签筛选、排序（更新时间/发布时间/创建时间/阅读量）；表格状态列显示「定时发布」；后端 `POST /api/v1/posts/batch`（publish/draft/delete）与 `GET /api/v1/posts?sort=`；`PostAdminListItem.is_scheduled`。概览快捷入口加留言板/系列。
+- **编辑器**：
+  - 查找替换：启用 MDXEditor `searchPlugin`，工具栏新增放大镜按钮 + 查找栏（查找/计数/上一个/下一个/替换/全部替换/关闭），编辑区内 `Ctrl/Cmd+F` 打开、`Esc` 关闭；`globals.css` 新增 `.admin-find-bar/.admin-find-input/.admin-find-action` 与 640px 下更紧凑工具栏。
+  - 发布设置新增「发布时间（北京时间）」「所属系列 / 系列顺序」；新增「发布检查」卡片（摘要/封面/分类或系列/标签缺失提示 + 定时发布提示）；摘要区新增「从正文提取」按钮（前端 `summarizeMarkdown` 120 字）。
+  - 顶栏新增「预览」「历史」（历史 Sheet 见上）；`applyPostDetail` 统一回填；恢复版本会重建编辑器（key 含 editorKey）；保存后同步后端返回的 `published_at` 到输入框避免重复保存改写发布时间。
+- **评论管理**：新增搜索（昵称/邮箱/内容，300ms 防抖）、按文章筛选（取最新 50 篇）、多选批量通过/拒绝/删除、回复弹窗新增常用回复模板（内置 3 条 + localStorage 自定义最多 10 条，「存为模板」）；后端评论列表支持 `q`、新增 `POST /api/v1/comments/batch`。
+- **媒体库**：新增搜索文件名、排序（最新/最早/文件名/大小）、「仅看未使用」复选框、卡片「未引用」徽章；后端 `GET /api/v1/media` 支持 `q/sort/unused`，并计算 `MediaPublic.is_used`（检查文章封面、书影封面、文章/页面/闪念正文、站点设置文本中的 storage_key）。
+- **站点设置**：新增 `site_url`、`site_started_at`、`icp_number`、`comments_enabled`（关闭后前台隐藏评论/留言表单且后端拒绝提交）、`analytics_script`（原始 HTML 注入前台页面底部，仅管理员可配）；社交链接增 `x_url/bilibili_url`；新增「新评论通知」与「数据备份」卡片；后台 `GET /api/v1/settings` 返回 `AdminSettingsPublic`（含 `notifications`），公开 `/public/site` 不暴露通知配置。`SettingsKeyUpdate` 支持 `notify`。
+- 后台概览：统计卡片改为 4 列 8 张（新增今日访问/近7日访问），新增近 14 天趋势图（无外部图表库，按钮柱状可 hover/focus 显示当日数据、含 sr-only table）。
+
+### 验收反馈调整
+- Harmony 左侧导航移除「系列」「书影」「友链」三项；随后将「闪念」「留言板」收进「关于」二级菜单，关于子菜单现为 关于我、闪念、留言板（另保留社交链接）；顶层导航为 首页/足迹/相册/归档/关于/分类。相关页面路由与右侧栏/页脚入口仍在。
+
+### 已决定不做 / 留作可选
+- 足迹 / 相册（用户明确先不做）；脚注富文本（用户明确不做）。
+- 动态 OG 图片生成、分享二维码、备份导入暂未做。
+- 未替换演示文章/配图；未重跑 seed。
+
+### 本轮自审核验（2026-12-20）
+- 后端：`uv run ruff check app tests`、`uv run ty check` 通过；`uv run pytest -q` **53 passed**（新增 `tests/api/test_features.py`，覆盖访问去重/统计、定时发布、预览 token、系列/批量/排序、留言板、历史版本、评论批量/搜索、媒体筛选、通知设置、导出、评论开关；更新 `test_content.py` 中旧的 GET 自增阅读量断言）。
+- 前端：`npx tsc --noEmit`、`npm run lint` 通过。
+- 轻量 HTTP 冒烟（dev 3000）：`/`、`/post/demi`、`/series`、`/guestbook`、`/search?q=博客`、`/robots.txt`、`/sitemap.xml`、`/feed.xml` 均 200，未知路径 404 页正常；文章页含 reading-progress/post-share/PostViews 标记。
+- **未做**：Playwright/浏览器截图、`next build`、Docker 镜像重建/容器栈验证；后台页面仅做了类型/静态检查，未在浏览器中逐页点验（待用户验收）。
 
 ## 交接快照（下一窗口：继续后台/前台打磨，注意用户要求开发期不主动验证）
 
-- **当前分支与提交**：工作分支 `polish/lexical-editor`；前两次提交 `42fe8f2 Polish admin layout and redesign Harmony theme navigation`、`49d9c5b Apply Harmony theme UI review suggestions` 已 push（与 `origin` 同步到 `49d9c5b`），本轮收尾提交（暖中性配色 + 交接文件更新，见 `git log -1`）**仅在本地，比 origin 领先 1 个提交，尚未 push**；`master` 停在 `059a017`。评审分支 `review/harmony-ui-fixes` 已快进合并进当前分支（本地分支仍保留，可删）。
+- **当前分支与提交**：工作分支 `polish/lexical-editor`；前两次提交 `42fe8f2 Polish admin layout and redesign Harmony theme navigation`、`49d9c5b Apply Harmony theme UI review suggestions` 已 push（与 `origin` 同步到 `49d9c5b`），收尾提交 `2cdbbfb Warm up Harmony palette and update handoff notes` **仅在本地，尚未 push**；其上还有「第二轮功能打磨」的**大量未提交工作区改动**（见文首新章节，待用户验收后决定是否提交）；`master` 停在 `059a017`。评审分支 `review/harmony-ui-fixes` 已快进合并进当前分支（本地分支仍保留，可删）。
 - **本轮主要改动（均已提交）**：
   1. 后台布局：`AdminPageHeader` 全部移除，内容区全宽、边距收紧；每个页面的操作按钮通过 `AdminPageActions`（`page-actions.tsx`，Context + Portal）显示到顶栏右侧；顶栏右侧顺序为「页面操作组 → 通知铃铛」，侧边栏底部只保留「查看前台」+ 用户账号菜单；侧边栏移除「通知」「分类」「标签」入口，分类/标签入口移到文章页顶栏「新建文章」左侧；面包屑当前页为 `<h1>`，分类/标签页面包屑显示 `后台 / 文章 / 分类`。
   2. 编辑器页：正文全宽单栏；原右侧栏内容收进顶栏「设置」按钮打开的右侧 `Sheet`（文章设置：Slug、发布设置字段、封面图、标签、摘要）；顶栏操作区为「保存状态 → 返回列表 → 设置 → 保存草稿 → 发布文章/保存并更新」；标题卡片只剩标题输入；删除编辑器占位文案；新增 `normalizeAdmonitionFences` 兼容后端接受的 `::: tip` / `:::tip 标题` 写法。
@@ -12,7 +64,7 @@
   4. 后端：`GET /api/v1/public/categories/{slug}` 额外包含直接挂在祖先（父）分类下的文章（不含兄弟分类），更新 `tests/api/test_content.py`。
   5. HarmonyHues 评审修复：浅色 `--text-4` → `#67615a`，深色 `--text-4` → `#938c84`，新增 `--primary-contrast`（深色下主色按钮用深色字）；阴影透明度减半 + 卡片 1px `--border` 实线边框；基础字号 `15px / 1.75`；断点统一到 640 / 768 / 1024；主区与右侧栏间距 `clamp(20px, 2.5vw, 32px)`。
   6. 配色第二轮（本轮最新提交）：背景/卡片去蓝改暖中性灰（浅 `#f3f1ed`、深 `#121110`），主色降饱和（浅 `#4468cb`、深 `#6f93e0`），新增 `--accent-warm` 赤陶暖色用于热门前 3 序号、标签云 `is-top`、头图「精选/置顶」徽章、置顶角标；外观主题页预览渐变同步。
-- **当前服务状态**：只有 `db` 容器运行中（`blog_wwyy-db-1` healthy）；`frontend/backend/proxy` 容器已停止；宿主机 dev 服务运行中（`uv run fastapi dev` 8000、`npm run dev` 3000，访问 `http://localhost:3000`，后台 `arya`/`123456`）。开发库 `site_settings.appearance` 当前为 `harmony`（用户已切到 HarmonyHues 验收）。生产镜像未包含本轮改动，**开发期不重建镜像、不做生产验证**，阶段结束再一次性重建。
+- **当前服务状态**：只有 `db` 容器运行中（`blog_wwyy-db-1` healthy）；`frontend/backend/proxy` 容器已停止；宿主机 dev 服务运行中（`uv run fastapi dev` 8000、`npm run dev` 3000，访问 `http://localhost:3000`，后台 `arya`/`123456`）；后端已热重载新代码，开发库已升级到迁移 `9a4c2f1d7e3b`。开发库 `site_settings.appearance` 当前为 `harmony`（用户已切到 HarmonyHues 验收）。生产镜像未包含两轮改动，**开发期不重建镜像、不做生产验证**，阶段结束再一次性重建。
 - **上传文件注意**：Docker 栈媒体文件在 `blog_wwyy_uploads` 卷（容器 `/data/uploads`），宿主机 dev 读取 `backend/uploads`，两者独立；本地 dev 期间上传的新图片只写入 `backend/uploads`，阶段结束启动 Compose 栈前必须同步回卷（见「开发流程」）。
 - **重要：开发库不要随意重跑 `seed_demo --reset`**。站点标题、作者名、描述等已在后台改为「微云」相关文案，头像/简介为空（前端用首字「微」回退）；重置会覆盖这些设置并重新生成演示内容。
 - **验证偏好（2026-12-20 用户再次明确收紧）**：**开发期间不要主动做任何验证**——不跑 Playwright/浏览器截图、不跑 pytest/E2E、不跑构建（`next build`/Docker build）；只改代码并说明改动，由用户自查，出现问题后用户会要求定位再排查。仅在用户明确要求验证/诊断时才运行测试或浏览器检查。
@@ -20,7 +72,7 @@
 - **暂停事项（外站参考）**：用户另一套 Halo 站点 `https://weiyun.xin/console` 本机不可达（见「本机环境注意」），用户已说「不访问了」；线上凭据只在对话中给过，**切勿写入仓库/日志**。参考站 `https://www.ihewro.com/` 本机可访问（2026-12-20 验证），Harmony 左侧导航参考其布局；文章封面主流风格为暖米白底手绘极简插画（配色已总结给用户用于 AI 生图）。
 - **如需继续本地开发**：按下方「开发流程」启动宿主机 dev 服务即可；先检查端口 3000/8000 是否已有进程。
 - **打磨清单（按优先级）**：
-  1. **编辑器（暂告一段落，后续可选）**：按需补编辑器自动化测试（工具栏/保存/自动保存/模式切换）；脚注富文本暂不支持（解析失败有中文提示，需在源码模式编辑），可考虑写 MDXEditor 自定义原始块插件保留脚注；Frontmatter 按钮保留；`searchPlugin`/`jsxPlugin` 未安装；检查移动端工具栏与表格观感。
+  1. **编辑器（暂告一段落，后续可选）**：按需补编辑器自动化测试（工具栏/保存/自动保存/模式切换）；脚注富文本暂不支持（解析失败有中文提示，需在源码模式编辑）——用户已明确决定**不做**脚注富文本支持，保持源码模式编辑即可；Frontmatter 按钮保留；`searchPlugin`/`jsxPlugin` 未安装；检查移动端工具栏与表格观感。
   2. **足迹 / 相册板块**：目前只有路由 `/footprints`、`/albums`、侧边栏入口与两套主题占位组件，后续需要设计数据结构（迁移）、公开接口、后台管理页与正式页面。
   3. **主题视觉细节**：Harmony 新配色（暖灰底 + 降饱和蓝 + 赤陶装饰）尚未经用户细看；继续对照参考站微调；检查无头像首字回退、提示块在两套主题中的观感；Flavor 主题未做本轮改动。
   4. **残留的「述尔」占位身份**：`frontend/src/themes/harmony/HarmonyQuoteWidget.tsx` 每日一句作者写死为「述尔」；`backend/scripts/seed_demo.py` 的 SEO keywords、关于页正文、友链「述尔」等仍含「述尔」，应改为「微云」或从站点作者名读取。
@@ -116,7 +168,7 @@
 - 新增测试：扩展格式/提示块渲染、frontmatter 剥离；更新 HTML 清洗测试（`<script>` 被移除、`onerror` 被剥离、安全 raw `<img>` 保留）。共 **48 个 pytest 通过**；`uv run ruff check .`、`uv run ty check` 通过。
 
 **已知边界**
-- MDXEditor 富文本模式不支持 GFM 脚注（`[^1]` 会触发 `linkReference` 解析错误）；原 Markdown 不会丢失，可通过「源码」模式编辑修复，或用自定义 visitor/原始块插件扩展（尚未实现）。
+- MDXEditor 富文本模式不支持 GFM 脚注（`[^1]` 会触发 `linkReference` 解析错误）；原 Markdown 不会丢失，可通过「源码」模式编辑修复（用户已确认不做富文本脚注插件，保留此限制即可）。
 - 提示块只完整支持 `:::note|tip|info|danger|caution` 裸语法；Docusaurus 标题写法 `:::tip[标题]`、未知指令（如 `:::warning`）、Obsidian/GitHub callout `> [!NOTE]` 与后端渲染不一致（详见对话总结）；后端仍接受 `::: tip` / `:::tip 标题`，编辑器加载时归一化。
 - Markdown 往返会被 MDXEditor/mdast 规范化：表格列宽补空格、自动链接转显式链接、HTML 属性重排等；`-` 列表与 `---` 分隔线已通过 `toMarkdownOptions` 保留。开发库 16 篇旧文章在默认配置下 14 篇字节一致，2 篇仅等价格式变化。
 - 工具栏/弹窗为 MDXEditor 自带 Radix UI + CSS modules（已按 Ocean 配色与中文翻译适配），与项目 Base UI/shadcn 约定存在偏离（用户已确认按 demo 迁移）。

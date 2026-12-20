@@ -8,13 +8,16 @@ import {
   FilesIcon,
   FolderTreeIcon,
   ImageIcon,
+  LayersIcon,
   MessageSquareIcon,
+  MessagesSquareIcon,
   PlusIcon,
   SettingsIcon,
   TagsIcon,
   ZapIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 
 import { OverviewNotifications } from "@/components/admin/overview-notifications";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +61,94 @@ const QUICK_LINKS = [
   },
 ];
 
+function ViewsTrendChart({
+  data,
+}: {
+  data: Array<{ day: string; views: number; visitors: number }>;
+}) {
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const maxViews = Math.max(1, ...data.map((item) => item.views));
+  const active =
+    activeIndex !== null ? data[activeIndex] : data[data.length - 1] ?? null;
+  return (
+    <section className="admin-glass-card rounded-2xl p-4 sm:p-5">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="text-[15px] font-semibold tracking-tight">近 14 天访问趋势</h2>
+          <p className="text-xs text-muted-foreground">
+            按访客、文章与日期去重后的阅读量；刷新或重复访问不会重复计数。
+          </p>
+        </div>
+        {active ? (
+          <div className="text-right">
+            <div className="text-xs text-muted-foreground">{active.day}</div>
+            <div className="text-sm font-medium tabular-nums">
+              {formatNumber(active.views)} 阅读 · {formatNumber(active.visitors)} 访客
+            </div>
+          </div>
+        ) : null}
+      </div>
+      <div className="mt-4 flex h-36 items-end gap-1" role="img" aria-label="近 14 天每日访问量柱状图">
+        {data.map((item, index) => {
+          const height =
+            item.views === 0
+              ? 0
+              : Math.max(4, Math.round((item.views / maxViews) * 100));
+          const isActive = activeIndex === index;
+          return (
+            <button
+              key={item.day}
+              type="button"
+              className="group flex h-full flex-1 flex-col items-center justify-end gap-1.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onMouseEnter={() => setActiveIndex(index)}
+              onMouseLeave={() => setActiveIndex(null)}
+              onFocus={() => setActiveIndex(index)}
+              onBlur={() => setActiveIndex(null)}
+              aria-label={`${item.day}：${item.views} 阅读，${item.visitors} 位访客`}
+            >
+              <span className="flex w-full flex-1 items-end">
+                <span
+                  className="w-full rounded-t-[4px] transition-colors"
+                  style={{
+                    height: `${height}%`,
+                    backgroundColor: isActive
+                      ? "var(--primary)"
+                      : "rgba(59, 130, 246, 0.55)",
+                  }}
+                />
+              </span>
+              <span className="text-[10px] leading-none text-muted-foreground">
+                {index % 2 === 0 || index === data.length - 1
+                  ? item.day.slice(5).replace("-", "/")
+                  : "\u00a0"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <table className="sr-only">
+        <caption>近 14 天每日访问数据</caption>
+        <thead>
+          <tr>
+            <th>日期</th>
+            <th>阅读量</th>
+            <th>访客数</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((item) => (
+            <tr key={item.day}>
+              <td>{item.day}</td>
+              <td>{item.views}</td>
+              <td>{item.visitors}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 export function AdminOverview() {
   const overviewQuery = useOverview();
   const data = overviewQuery.data;
@@ -86,9 +177,23 @@ export function AdminOverview() {
           href: "/admin/media",
         },
         {
+          label: "今日访问",
+          value: data.views_today,
+          hint: `独立访客 ${data.visitors_today}`,
+          icon: EyeIcon,
+          href: "/admin/overview-stat",
+        },
+        {
+          label: "近 7 日访问",
+          value: data.views_7d,
+          hint: `独立访客 ${data.visitors_7d}`,
+          icon: EyeIcon,
+          href: "/admin/overview-stat",
+        },
+        {
           label: "总阅读",
           value: data.total_views,
-          hint: "全部文章阅读数",
+          hint: "全部文章累计去重阅读",
           icon: EyeIcon,
           href: "/admin/posts",
         },
@@ -145,26 +250,45 @@ export function AdminOverview() {
           {(overviewQuery.error as Error).message}
         </p>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {stats.map(({ label, value, hint, icon: Icon, href }) => (
-            <Link
-              key={label}
-              href={href}
-              className="admin-glass-card flex items-center gap-4 rounded-2xl p-4 transition-transform hover:-translate-y-0.5"
-            >
-              <span className="admin-quick-icon flex size-11 shrink-0 items-center justify-center rounded-xl [&_svg]:size-5">
-                <Icon />
-              </span>
-              <span className="flex min-w-0 flex-col">
-                <span className="text-xs text-muted-foreground">{label}</span>
-                <span className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-                  {label === "总阅读" ? formatNumber(value) : value}
-                </span>
-                <span className="truncate text-xs text-muted-foreground">{hint}</span>
-              </span>
-            </Link>
-          ))}
-        </div>
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {stats.map(({ label, value, hint, icon: Icon, href }) => {
+              const numeric = (
+                label === "总阅读" ||
+                label === "今日访问" ||
+                label === "近 7 日访问"
+              );
+              const content = (
+                <>
+                  <span className="admin-quick-icon flex size-11 shrink-0 items-center justify-center rounded-xl [&_svg]:size-5">
+                    <Icon />
+                  </span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="text-xs text-muted-foreground">{label}</span>
+                    <span className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+                      {numeric ? formatNumber(value) : value}
+                    </span>
+                    <span className="truncate text-xs text-muted-foreground">{hint}</span>
+                  </span>
+                </>
+              );
+              const className =
+                "admin-glass-card flex items-center gap-4 rounded-2xl p-4 transition-transform hover:-translate-y-0.5";
+              return href === "/admin/overview-stat" ? (
+                <div key={label} className={className}>
+                  {content}
+                </div>
+              ) : (
+                <Link key={label} href={href} className={className}>
+                  {content}
+                </Link>
+              );
+            })}
+          </div>
+          {data && data.daily_views.length > 0 ? (
+            <ViewsTrendChart data={data.daily_views} />
+          ) : null}
+        </>
       )}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
@@ -205,7 +329,11 @@ export function AdminOverview() {
                       </span>
                     </span>
                     <Badge variant={post.status === "published" ? "default" : "secondary"}>
-                      {post.status === "published" ? "已发布" : "草稿"}
+                      {post.is_scheduled
+                        ? "定时发布"
+                        : post.status === "published"
+                          ? "已发布"
+                          : "草稿"}
                     </Badge>
                   </Link>
                 </li>
@@ -263,6 +391,8 @@ export function AdminOverview() {
           <div className="grid grid-cols-2 gap-2 p-3">
             {[
               { href: "/admin/comments", label: "评论审核", icon: MessageSquareIcon },
+              { href: "/admin/guestbook", label: "留言板", icon: MessagesSquareIcon },
+              { href: "/admin/series", label: "系列", icon: LayersIcon },
               { href: "/admin/pages", label: "独立页面", icon: FilesIcon },
               { href: "/admin/memos", label: "闪念", icon: ZapIcon },
               { href: "/admin/shelf", label: "书影", icon: BookOpenIcon },

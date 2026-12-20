@@ -22,6 +22,7 @@ import { AdminPageActions } from "@/components/admin/page-actions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Empty,
   EmptyDescription,
@@ -50,15 +51,25 @@ import {
 import { toast } from "@/components/ui/toast";
 import {
   useAdminPosts,
+  useBatchPosts,
   useDeletePost,
   useSetPostStatus,
   type PostAdminListItem,
 } from "@/hooks/use-posts";
-import { useAdminCategories } from "@/hooks/use-taxonomy";
+import { useAdminCategories, useAdminTags } from "@/hooks/use-taxonomy";
 import { formatDateTime } from "@/lib/format";
 import { POST_STATUS_LABEL, POST_VISIBILITY_LABEL } from "@/lib/labels";
 
 const PAGE_SIZE = 10;
+
+const SORT_LABELS = {
+  updated: "按更新时间",
+  published: "按发布时间",
+  created: "按创建时间",
+  views: "按阅读量",
+} as const;
+
+type PostSort = keyof typeof SORT_LABELS;
 
 export function AdminPostsView() {
   const [page, setPage] = useState(1);
@@ -69,12 +80,17 @@ export function AdminPostsView() {
     "all"
   );
   const [categoryId, setCategoryId] = useState("all");
+  const [tagId, setTagId] = useState("all");
+  const [sort, setSort] = useState<PostSort>("updated");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState<PostAdminListItem | null>(null);
+  const [batchDeleting, setBatchDeleting] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setSearch(searchInput.trim());
       setPage(1);
+      setSelected(new Set());
     }, 300);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
@@ -85,15 +101,64 @@ export function AdminPostsView() {
     status: status === "all" ? "" : status,
     visibility: visibility === "all" ? "" : visibility,
     categoryId: categoryId === "all" ? undefined : categoryId,
+    tagId: tagId === "all" ? undefined : tagId,
+    sort,
     q: search,
   });
   const categoriesQuery = useAdminCategories();
+  const tagsQuery = useAdminTags();
   const deletePost = useDeletePost();
   const setPostStatus = useSetPostStatus();
+  const batchPosts = useBatchPosts();
 
   const data = postsQuery.data;
+  const items = data?.items ?? [];
+  const allSelected = items.length > 0 && items.every((item) => selected.has(item.id));
   const hasFilters =
-    Boolean(search) || status !== "all" || visibility !== "all" || categoryId !== "all";
+    Boolean(search) ||
+    status !== "all" ||
+    visibility !== "all" ||
+    categoryId !== "all" ||
+    tagId !== "all";
+
+  function changePage(next: number) {
+    setPage(next);
+    setSelected(new Set());
+  }
+
+  function toggleSelected(id: string, checked: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function toggleAll(checked: boolean) {
+    setSelected(checked ? new Set(items.map((item) => item.id)) : new Set());
+  }
+
+  async function handleBatch(action: "publish" | "draft" | "delete") {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    try {
+      const result = await batchPosts.mutateAsync({ ids, action });
+      toast.add({
+        title:
+          action === "publish"
+            ? `已发布 ${result.updated} 篇文章`
+            : action === "draft"
+              ? `已撤回 ${result.updated} 篇文章`
+              : `已删除 ${result.updated} 篇文章`,
+        type: "success",
+      });
+      setSelected(new Set());
+      if (action === "delete") setBatchDeleting(false);
+    } catch (error) {
+      toast.add({ title: "批量操作失败", description: (error as Error).message, type: "error" });
+    }
+  }
 
   async function handleDelete() {
     if (!deleting) return;
@@ -163,6 +228,7 @@ export function AdminPostsView() {
             onValueChange={(value) => {
               setStatus((value as typeof status) ?? "all");
               setPage(1);
+              setSelected(new Set());
             }}
           >
             <SelectTrigger className="w-28">
@@ -183,6 +249,7 @@ export function AdminPostsView() {
             onValueChange={(value) => {
               setVisibility((value as typeof visibility) ?? "all");
               setPage(1);
+              setSelected(new Set());
             }}
           >
             <SelectTrigger className="w-28">
@@ -204,6 +271,7 @@ export function AdminPostsView() {
             onValueChange={(value) => {
               setCategoryId(String(value ?? "all"));
               setPage(1);
+              setSelected(new Set());
             }}
           >
             <SelectTrigger className="w-32">
@@ -225,6 +293,57 @@ export function AdminPostsView() {
               </SelectGroup>
             </SelectContent>
           </Select>
+          <Select
+            value={tagId}
+            onValueChange={(value) => {
+              setTagId(String(value ?? "all"));
+              setPage(1);
+              setSelected(new Set());
+            }}
+          >
+            <SelectTrigger className="w-28">
+              <SelectValue>
+                {tagId === "all"
+                  ? "全部标签"
+                  : (tagsQuery.data ?? []).find((item) => item.id === tagId)?.name ??
+                    "全部标签"}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="all">全部标签</SelectItem>
+                {(tagsQuery.data ?? []).map((tag) => (
+                  <SelectItem key={tag.id} value={tag.id}>
+                    {tag.name}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          <Select
+            value={sort}
+            onValueChange={(value) => {
+              const next = value as PostSort | null;
+              if (next && next in SORT_LABELS) {
+                setSort(next);
+                setPage(1);
+                setSelected(new Set());
+              }
+            }}
+          >
+            <SelectTrigger className="w-32">
+              <SelectValue>{SORT_LABELS[sort]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {(Object.keys(SORT_LABELS) as PostSort[]).map((key) => (
+                  <SelectItem key={key} value={key}>
+                    {SORT_LABELS[key]}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
           {hasFilters ? (
             <Button
               variant="ghost"
@@ -234,7 +353,9 @@ export function AdminPostsView() {
                 setStatus("all");
                 setVisibility("all");
                 setCategoryId("all");
+                setTagId("all");
                 setPage(1);
+                setSelected(new Set());
               }}
             >
               重置筛选
@@ -242,6 +363,45 @@ export function AdminPostsView() {
           ) : null}
         </div>
       </section>
+
+      {selected.size > 0 ? (
+        <section className="admin-glass-card flex flex-wrap items-center gap-2 rounded-2xl p-3">
+          <Checkbox
+            checked={allSelected}
+            onCheckedChange={(checked) => toggleAll(Boolean(checked))}
+            aria-label="全选当前页"
+          />
+          <span className="text-sm text-muted-foreground">已选 {selected.size} 篇文章</span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={batchPosts.isPending}
+            onClick={() => void handleBatch("publish")}
+          >
+            <SendIcon data-icon="inline-start" />
+            批量发布
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={batchPosts.isPending}
+            onClick={() => void handleBatch("draft")}
+          >
+            <Undo2Icon data-icon="inline-start" />
+            批量撤回
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="text-destructive hover:text-destructive"
+            disabled={batchPosts.isPending}
+            onClick={() => setBatchDeleting(true)}
+          >
+            <Trash2Icon data-icon="inline-start" />
+            批量删除
+          </Button>
+        </section>
+      ) : null}
 
       <section className="admin-glass-card overflow-hidden rounded-2xl">
         {postsQuery.isPending ? (
@@ -274,6 +434,13 @@ export function AdminPostsView() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-10">
+                    <Checkbox
+                      checked={allSelected}
+                      onCheckedChange={(checked) => toggleAll(Boolean(checked))}
+                      aria-label="全选当前页"
+                    />
+                  </TableHead>
                   <TableHead>标题</TableHead>
                   <TableHead>状态</TableHead>
                   <TableHead>可见性</TableHead>
@@ -285,7 +452,16 @@ export function AdminPostsView() {
               </TableHeader>
               <TableBody>
                 {data.items.map((post) => (
-                  <TableRow key={post.id}>
+                  <TableRow key={post.id} data-state={selected.has(post.id) ? "selected" : undefined}>
+                    <TableCell>
+                      <Checkbox
+                        checked={selected.has(post.id)}
+                        onCheckedChange={(checked) =>
+                          toggleSelected(post.id, Boolean(checked))
+                        }
+                        aria-label={`选择 ${post.title}`}
+                      />
+                    </TableCell>
                     <TableCell className="max-w-[320px]">
                       <div className="flex flex-col gap-0.5">
                         <div className="flex items-center gap-1.5">
@@ -310,9 +486,15 @@ export function AdminPostsView() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={post.status === "published" ? "default" : "secondary"}>
-                        {POST_STATUS_LABEL[post.status]}
-                      </Badge>
+                      {post.is_scheduled ? (
+                        <Badge variant="outline" title={`计划发布时间：${formatDateTime(post.published_at)}`}>
+                          定时发布
+                        </Badge>
+                      ) : (
+                        <Badge variant={post.status === "published" ? "default" : "secondary"}>
+                          {POST_STATUS_LABEL[post.status]}
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline">{POST_VISIBILITY_LABEL[post.visibility]}</Badge>
@@ -401,7 +583,7 @@ export function AdminPostsView() {
               page={data.page}
               pages={data.pages}
               total={data.total}
-              onPage={setPage}
+              onPage={changePage}
             />
           </div>
         ) : null}
@@ -417,6 +599,16 @@ export function AdminPostsView() {
         confirmLabel="删除文章"
         pending={deletePost.isPending}
         onConfirm={() => void handleDelete()}
+      />
+
+      <ConfirmDialog
+        open={batchDeleting}
+        onOpenChange={setBatchDeleting}
+        title="批量删除文章"
+        description={`确定删除选中的 ${selected.size} 篇文章吗？文章下的评论、点赞、版本记录与阅读统计会一并删除，且无法恢复。`}
+        confirmLabel="批量删除"
+        pending={batchPosts.isPending}
+        onConfirm={() => void handleBatch("delete")}
       />
     </>
   );

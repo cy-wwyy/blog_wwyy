@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import uuid
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy import func
 from sqlmodel import col, select
 
 from app.api.deps import CurrentUser, SessionDep
@@ -20,12 +19,21 @@ from app.core.media import (
     media_url,
     save_media_file,
 )
-from app.models import Media, MediaListResponse, MediaPublic
+from app.models import (
+    Media,
+    MediaListResponse,
+    MediaPublic,
+    Memo,
+    Page,
+    Post,
+    ShelfItem,
+    SiteSetting,
+)
 
 router = APIRouter(prefix="/media", tags=["media"])
 
 
-def to_media_public(media: Media) -> MediaPublic:
+def to_media_public(media: Media, *, is_used: bool = True) -> MediaPublic:
     return MediaPublic(
         id=media.id,
         url=media_url(media.storage_key) or "",
@@ -34,8 +42,37 @@ def to_media_public(media: Media) -> MediaPublic:
         size_bytes=media.size_bytes,
         width=media.width,
         height=media.height,
+        is_used=is_used,
         created_at=media.created_at,
     )
+
+
+def _media_usage(session: SessionDep) -> tuple[set[uuid.UUID], set[str]]:
+    """Return (referenced media ids, referenced storage keys in text content)."""
+    used_ids: set[uuid.UUID] = set()
+    text_parts: list[str] = []
+    for cover_id, content in session.exec(select(Post.cover_media_id, Post.content)).all():
+        if cover_id:
+            used_ids.add(cover_id)
+        if content:
+            text_parts.append(content)
+    for cover_id in session.exec(select(ShelfItem.cover_media_id)).all():
+        if cover_id:
+            used_ids.add(cover_id)
+    for content in session.exec(select(Page.content)).all():
+        if content:
+            text_parts.append(content)
+    for content in session.exec(select(Memo.content)).all():
+        if content:
+            text_parts.append(content)
+    for value in session.exec(select(SiteSetting.value)).all():
+        if value:
+            text_parts.append(str(value))
+    blob = "\n".join(text_parts)
+    used_keys = {
+        key for key in session.exec(select(Media.storage_key)).all() if key in blob
+    }
+    return used_ids, used_keys
 
 
 @router.get("/files/{storage_key}")
@@ -65,16 +102,39 @@ def list_media(
     session: SessionDep,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 24,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    sort: Annotated[Literal["newest", "oldest", "name", "size"], Query()] = "newest",
+    unused: bool = False,
 ) -> MediaListResponse:
-    total = int(session.exec(select(func.count()).select_from(Media)).one())
-    items = session.exec(
-        select(Media)
-        .order_by(col(Media.created_at).desc(), col(Media.id).desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-    ).all()
+    statement = select(Media)
+    if q and q.strip():
+        escaped = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        statement = statement.where(
+            col(Media.original_name).ilike(f"%{escaped}%", escape="\\")
+        )
+    rows = list(session.exec(statement).all())
+    used_ids, used_keys = _media_usage(session)
+    items_with_usage = [
+        (
+            item,
+            item.id in used_ids or item.storage_key in used_keys,
+        )
+        for item in rows
+    ]
+    if unused:
+        items_with_usage = [pair for pair in items_with_usage if not pair[1]]
+    sort_keys = {
+        "newest": lambda pair: pair[0].created_at,
+        "oldest": lambda pair: pair[0].created_at,
+        "name": lambda pair: pair[0].original_name.lower(),
+        "size": lambda pair: pair[0].size_bytes,
+    }
+    items_with_usage.sort(key=sort_keys[sort], reverse=sort in {"newest", "size"})
+    total = len(items_with_usage)
+    start = (page - 1) * page_size
+    page_items = items_with_usage[start : start + page_size]
     return MediaListResponse(
-        items=[to_media_public(item) for item in items],
+        items=[to_media_public(item, is_used=is_used) for item, is_used in page_items],
         total=total,
         page=page,
         page_size=page_size,

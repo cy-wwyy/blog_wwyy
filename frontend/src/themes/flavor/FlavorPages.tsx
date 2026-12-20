@@ -5,17 +5,22 @@ import Link from "next/link";
 import { dateDay, dateParts, formatDate, formatDateTime } from "@/lib/format";
 import type { CategoryWithCount } from "@/lib/public-api";
 import { ArticleEnhancer } from "@/themes/shared/ArticleEnhancer";
+import { Highlight } from "@/themes/shared/Highlight";
 import { Pagination } from "@/themes/shared/Pagination";
+import { PublicGuestbook } from "@/themes/shared/PublicGuestbook";
 import type {
   AboutPageProps,
   ArchivesPageProps,
   CategoriesPageProps,
   CategoryPageProps,
+  GuestbookPageProps,
   LinksPageProps,
   MemosPageProps,
   PageViewProps,
   PostListPageProps,
   SearchPageProps,
+  SeriesListPageProps,
+  SeriesPageProps,
   TagPageProps,
   TagsPageProps,
 } from "@/themes/types";
@@ -392,7 +397,7 @@ export function FlavorLinks({ data }: LinksPageProps) {
   );
 }
 
-export function FlavorSearch({ query, data }: SearchPageProps) {
+export function FlavorSearch({ query, data, tags = [] }: SearchPageProps) {
   return (
     <div className="page-container">
       <div className="page-header">
@@ -426,9 +431,13 @@ export function FlavorSearch({ query, data }: SearchPageProps) {
                 href={`/post/${item.slug}`}
                 className="search-result-item"
               >
-                <div className="search-result-item__title">{item.title}</div>
+                <div className="search-result-item__title">
+                  <Highlight text={item.title} query={query} />
+                </div>
                 {item.summary ? (
-                  <div className="search-result-item__excerpt">{item.summary}</div>
+                  <div className="search-result-item__excerpt">
+                    <Highlight text={item.summary} query={query} />
+                  </div>
                 ) : null}
                 <div className="search-result-item__meta">
                   <span className="search-result-item__tags">
@@ -450,8 +459,101 @@ export function FlavorSearch({ query, data }: SearchPageProps) {
           </div>
         </>
       ) : (
-        <div className="empty-state">输入关键词开始搜索。</div>
+        <div className="search-suggest">
+          <p className="search-suggest__text">输入关键词开始搜索，或者看看这些热门标签：</p>
+          <div className="search-suggest__tags">
+            {tags.slice(0, 12).map((tag) => (
+              <Link key={tag.id} href={`/search?q=${encodeURIComponent(tag.name)}`} className="tag-pill">
+                #{tag.name}
+              </Link>
+            ))}
+          </div>
+        </div>
       )}
+    </div>
+  );
+}
+
+export function FlavorSeriesList({ data }: SeriesListPageProps) {
+  return (
+    <div className="page-container">
+      <div className="page-header">
+        <h1 className="page-title">系列</h1>
+        <p className="page-description">把同一主题的文章串成可以一口气读完的专栏。</p>
+      </div>
+      {data.length === 0 ? (
+        <div className="empty-state">还没有系列。</div>
+      ) : (
+        <div className="series-list">
+          {data.map((series) => (
+            <article key={series.id} className="series-card">
+              <div className="series-card__head">
+                <Link href={`/series/${series.slug}`} className="series-card__name">
+                  {series.name}
+                </Link>
+                <span className="series-card__count">{series.post_count} 篇</span>
+              </div>
+              {series.description ? (
+                <p className="series-card__desc">{series.description}</p>
+              ) : null}
+              {series.latest_posts.length > 0 ? (
+                <div className="series-card__latest">
+                  {series.latest_posts.map((post) => (
+                    <Link key={post.id} href={`/post/${post.slug}`}>
+                      {post.title}
+                    </Link>
+                  ))}
+                </div>
+              ) : null}
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function FlavorSeriesPage({ data }: SeriesPageProps) {
+  const { series, posts } = data;
+  return (
+    <div className="page-container">
+      <div className="page-header">
+        <h1 className="page-title">{series.name}</h1>
+        {series.description ? (
+          <p className="page-description">{series.description}</p>
+        ) : null}
+        <p className="page-subtitle">共 {posts.total} 篇文章 · 按系列顺序阅读</p>
+      </div>
+      <div className="post-list">
+        {posts.items.map((post) => (
+          <FlavorPostCard key={post.id} post={post} />
+        ))}
+      </div>
+      {posts.items.length === 0 ? (
+        <div className="empty-state">这个系列下还没有文章。</div>
+      ) : null}
+      <Pagination
+        page={posts.page}
+        pages={posts.pages}
+        hrefFor={(page) =>
+          page <= 1 ? `/series/${series.slug}` : `/series/${series.slug}?page=${page}`
+        }
+      />
+      <div className="series-page__home">
+        <Link href="/series">← 全部系列</Link>
+      </div>
+    </div>
+  );
+}
+
+export function FlavorGuestbook({ site }: GuestbookPageProps) {
+  return (
+    <div className="page-container">
+      <div className="page-header">
+        <h1 className="page-title">留言板</h1>
+        <p className="page-description">路过的话，留个名字和想说的话吧。</p>
+      </div>
+      <PublicGuestbook commentsEnabled={site.site.comments_enabled} />
     </div>
   );
 }

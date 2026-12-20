@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, date, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, Index, Text
 from sqlalchemy.dialects.postgresql import CHAR, JSONB
@@ -105,16 +105,30 @@ class SiteConfig(SQLModel):
     avatar_url: str | None = None
     featured_post_slug: str | None = None
     hero_image_url: str | None = None
+    site_url: str | None = None
+    site_started_at: str | None = None
+    icp_number: str | None = None
+    comments_enabled: bool = True
+    analytics_script: str | None = None
 
 
 class SocialLinks(SQLModel):
     github_url: str | None = None
     weibo_url: str | None = None
     email: str | None = None
+    x_url: str | None = None
+    bilibili_url: str | None = None
 
 
 class AppearanceSettings(SQLModel):
     theme: str = "flavor"
+
+
+class NotificationSettings(SQLModel):
+    webhook_enabled: bool = False
+    webhook_url: str | None = None
+    email_enabled: bool = False
+    email_to: str | None = None
 
 
 class AuthorPublic(SQLModel):
@@ -128,6 +142,10 @@ class SiteConfigPublic(SQLModel):
     social: SocialLinks
     appearance: AppearanceSettings
     author: AuthorPublic
+
+
+class AdminSettingsPublic(SiteConfigPublic):
+    notifications: NotificationSettings
 
 
 class SettingsKeyUpdate(SQLModel):
@@ -162,9 +180,27 @@ class PostBrief(SQLModel):
     slug: str
 
 
+class SeriesPublic(SQLModel):
+    id: uuid.UUID
+    name: str
+    slug: str
+    description: str | None = None
+
+
+class SeriesWithCount(SeriesPublic):
+    post_count: int = 0
+    latest_posts: list[PostBrief] = []
+
+
 class CategoryWithCount(CategoryPublic):
     post_count: int = 0
     latest_posts: list[PostBrief] = []
+
+
+class TocItem(SQLModel):
+    id: str
+    text: str
+    level: int
 
 
 class PostCardPublic(SQLModel):
@@ -180,6 +216,7 @@ class PostCardPublic(SQLModel):
     category: CategoryPublic | None = None
     tags: list[TagPublic] = []
     like_count: int = 0
+    series: SeriesPublic | None = None
 
 
 class PostNavItem(SQLModel):
@@ -193,9 +230,21 @@ class PostDetailPublic(PostCardPublic):
     locked: bool = False
     has_password: bool = False
     liked: bool = False
+    updated_at: datetime | None = None
+    toc: list[TocItem] = []
+    series_posts: list[PostBrief] = []
     prev: PostNavItem | None = None
     next: PostNavItem | None = None
     related: list[PostCardPublic] = []
+
+
+class RandomPostResponse(SQLModel):
+    post: PostBrief | None = None
+
+
+class PostViewResponse(SQLModel):
+    views: int
+    counted: bool = False
 
 
 class UnlockRequest(SQLModel):
@@ -240,6 +289,11 @@ class PostListResponse(SQLModel):
     page: int
     page_size: int
     pages: int
+
+
+class SeriesPostsResponse(SQLModel):
+    series: SeriesPublic
+    posts: PostListResponse
 
 
 class ArchiveMonth(SQLModel):
@@ -425,6 +479,8 @@ class PostCreate(SQLModel):
     visibility: PostVisibility = PostVisibility.PUBLIC
     is_pinned: bool = False
     category_id: uuid.UUID | None = None
+    series_id: uuid.UUID | None = None
+    series_order: int = 0
     tag_ids: list[uuid.UUID] = []
     cover_media_id: uuid.UUID | None = None
     published_at: datetime | None = None
@@ -440,10 +496,57 @@ class PostUpdate(SQLModel):
     visibility: PostVisibility | None = None
     is_pinned: bool | None = None
     category_id: uuid.UUID | None = None
+    series_id: uuid.UUID | None = None
+    series_order: int | None = None
     tag_ids: list[uuid.UUID] | None = None
     cover_media_id: uuid.UUID | None = None
     published_at: datetime | None = None
     password: str | None = None
+
+
+class PostBatchRequest(SQLModel):
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
+    action: Literal["publish", "draft", "delete"]
+
+
+class PostBatchResponse(SQLModel):
+    updated: int = 0
+
+
+class PostRevisionPublic(SQLModel):
+    id: uuid.UUID
+    post_id: uuid.UUID
+    title: str
+    summary: str | None = None
+    content: str
+    created_at: datetime
+
+
+class PostRevisionListResponse(SQLModel):
+    items: list[PostRevisionPublic] = []
+    total: int = 0
+
+
+class SeriesCreate(SQLModel):
+    name: str = Field(min_length=1, max_length=100)
+    slug: str | None = Field(default=None, max_length=100)
+    description: str | None = None
+
+
+class SeriesUpdate(SQLModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    slug: str | None = Field(default=None, max_length=100)
+    description: str | None = None
+
+
+class SeriesAdminRead(SeriesPublic):
+    post_count: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+
+class SeriesListResponse(SQLModel):
+    items: list[SeriesAdminRead]
 
 
 class PostAdminListItem(SQLModel):
@@ -458,8 +561,10 @@ class PostAdminListItem(SQLModel):
     reading_minutes: int
     cover_url: str | None = None
     category: CategoryPublic | None = None
+    series: SeriesPublic | None = None
     tags: list[TagPublic] = []
     published_at: datetime | None = None
+    is_scheduled: bool = False
     created_at: datetime
     updated_at: datetime
 
@@ -469,6 +574,9 @@ class PostAdminDetail(PostAdminListItem):
     content: str
     category_id: uuid.UUID | None = None
     cover_media_id: uuid.UUID | None = None
+    series_id: uuid.UUID | None = None
+    series_order: int = 0
+    preview_token: str | None = None
 
 
 class PostAdminListResponse(SQLModel):
@@ -495,6 +603,7 @@ class MediaPublic(SQLModel):
     size_bytes: int
     width: int | None = None
     height: int | None = None
+    is_used: bool = True
     created_at: datetime
 
 
@@ -655,6 +764,74 @@ class CommentReplyRequest(SQLModel):
     content: str = Field(min_length=1, max_length=2000)
 
 
+class CommentBatchRequest(SQLModel):
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
+    action: Literal["approve", "reject", "delete"]
+
+
+class CommentBatchResponse(SQLModel):
+    updated: int = 0
+
+
+class GuestbookMessagePublic(SQLModel):
+    id: uuid.UUID
+    parent_id: uuid.UUID | None = None
+    author_name: str
+    author_website: str | None = None
+    content: str
+    is_author: bool = False
+    created_at: datetime
+    replies: list[GuestbookMessagePublic] = []
+
+
+GuestbookMessagePublic.model_rebuild()
+
+
+class GuestbookListResponse(SQLModel):
+    items: list[GuestbookMessagePublic]
+    total: int
+
+
+class GuestbookCreate(SQLModel):
+    author_name: str = Field(min_length=1, max_length=50)
+    author_email: str = Field(min_length=3, max_length=255)
+    author_website: str | None = Field(default=None, max_length=500)
+    content: str = Field(min_length=1, max_length=2000)
+    parent_id: uuid.UUID | None = None
+    honeypot: str = ""
+
+
+class GuestbookSubmitResponse(SQLModel):
+    status: str
+    message: str
+
+
+class GuestbookAdminRead(SQLModel):
+    id: uuid.UUID
+    parent_id: uuid.UUID | None = None
+    parent_author_name: str | None = None
+    author_name: str
+    author_email: str | None = None
+    author_website: str | None = None
+    content: str
+    status: CommentStatus
+    is_author: bool = False
+    created_at: datetime
+
+
+class GuestbookAdminListResponse(SQLModel):
+    items: list[GuestbookAdminRead]
+    total: int
+    pending_count: int
+    approved_count: int
+
+
+class DailyViewStat(SQLModel):
+    day: date
+    views: int = 0
+    visitors: int = 0
+
+
 class OverviewResponse(SQLModel):
     posts_total: int = 0
     posts_published: int = 0
@@ -669,6 +846,11 @@ class OverviewResponse(SQLModel):
     shelf_items: int = 0
     friend_links: int = 0
     total_views: int = 0
+    views_today: int = 0
+    visitors_today: int = 0
+    views_7d: int = 0
+    visitors_7d: int = 0
+    daily_views: list[DailyViewStat] = []
     unread_notifications: int = 0
     recent_posts: list[PostAdminListItem] = []
 
@@ -727,6 +909,21 @@ class Tag(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
 
 
+class Series(SQLModel, table=True):
+    __tablename__ = "series"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid7, primary_key=True)
+    name: str = Field(max_length=100, unique=True)
+    slug: str = Field(max_length=100, unique=True)
+    description: str | None = Field(default=None, sa_type=Text)
+    created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+    updated_at: datetime = Field(
+        default_factory=utc_now,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"onupdate": utc_now},
+    )
+
+
 class Media(SQLModel, table=True):
     __tablename__ = "media"
 
@@ -757,6 +954,10 @@ class Post(SQLModel, table=True):
     category_id: uuid.UUID | None = Field(
         default=None, foreign_key="categories.id", ondelete="SET NULL", index=True
     )
+    series_id: uuid.UUID | None = Field(
+        default=None, foreign_key="series.id", ondelete="SET NULL", index=True
+    )
+    series_order: int = Field(default=0)
     cover_media_id: uuid.UUID | None = Field(
         default=None, foreign_key="media.id", ondelete="SET NULL", index=True
     )
@@ -943,4 +1144,51 @@ class CommentLike(SQLModel, table=True):
         foreign_key="comments.id", ondelete="CASCADE", primary_key=True
     )
     visitor_hash: str = Field(sa_type=CHAR(64), primary_key=True)
+    created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+
+
+class PostView(SQLModel, table=True):
+    __tablename__ = "post_views"
+    __table_args__ = (Index("ix_post_views_viewed_on", "viewed_on"),)
+
+    post_id: uuid.UUID = Field(
+        foreign_key="posts.id", ondelete="CASCADE", primary_key=True
+    )
+    visitor_hash: str = Field(sa_type=CHAR(64), primary_key=True)
+    viewed_on: date = Field(primary_key=True)
+    created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+
+
+class PostRevision(SQLModel, table=True):
+    __tablename__ = "post_revisions"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid7, primary_key=True)
+    post_id: uuid.UUID = Field(foreign_key="posts.id", ondelete="CASCADE", index=True)
+    title: str = Field(max_length=200)
+    summary: str | None = Field(default=None, sa_type=Text)
+    content: str = Field(sa_type=Text)
+    created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+
+
+class GuestbookMessage(SQLModel, table=True):
+    __tablename__ = "guestbook_messages"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected')",
+            name="ck_guestbook_messages_status",
+        ),
+        Index("ix_guestbook_messages_status", "status"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid7, primary_key=True)
+    parent_id: uuid.UUID | None = Field(
+        default=None, foreign_key="guestbook_messages.id", ondelete="SET NULL", index=True
+    )
+    author_name: str = Field(max_length=50)
+    author_email: str | None = Field(default=None, max_length=255)
+    author_website: str | None = Field(default=None, max_length=500)
+    content: str = Field(sa_type=Text)
+    status: str = Field(default=CommentStatus.PENDING.value, max_length=16)
+    is_author: bool = Field(default=False)
+    visitor_hash: str | None = Field(default=None, sa_type=CHAR(64))
     created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))

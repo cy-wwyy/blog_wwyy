@@ -22,6 +22,15 @@ class Settings(BaseSettings):
     VISITOR_HASH_SALT: str = "blog-wwyy-visitor-salt"
     SITE_BASE_URL: str = "http://localhost"
     EXTRA_ALLOWED_ORIGINS: str = ""
+    # Optional SMTP configuration for comment/guestbook notification emails.
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_FROM: str | None = None
+    SMTP_TLS: bool = True
+    SMTP_SSL: bool = False
+    SMTP_TIMEOUT: int = 10
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

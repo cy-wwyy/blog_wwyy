@@ -131,3 +131,27 @@ export function dateYearMonthDay(value: string | null | undefined): {
     day: parts?.day ?? "--",
   };
 }
+
+/** Convert an ISO timestamp to a value suitable for `<input type="datetime-local">` (Asia/Shanghai). */
+export function isoToShanghaiInput(value: string | null | undefined): string {
+  const parts = getParts(value);
+  if (!parts) return "";
+  return `${parts.year}-${parts.month}-${parts.day}T${String(parts.hour).padStart(2, "0")}:${parts.minute}`;
+}
+
+/** Parse a `datetime-local` value as Asia/Shanghai time and return an ISO UTC string. */
+export function shanghaiInputToIso(value: string): string | null {
+  if (!value.trim()) return null;
+  const date = new Date(`${value.trim()}:00+08:00`);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString();
+}
+
+/** Whole days since a YYYY-MM-DD start date (inclusive, minimum 1). */
+export function runningDays(startedAt: string | null | undefined): number | null {
+  if (!startedAt) return null;
+  const start = new Date(`${startedAt}T00:00:00+08:00`);
+  if (Number.isNaN(start.getTime())) return null;
+  const today = new Date(`${formatDate(new Date())}T00:00:00+08:00`);
+  return Math.max(1, Math.floor((today.getTime() - start.getTime()) / 86400000) + 1);
+}

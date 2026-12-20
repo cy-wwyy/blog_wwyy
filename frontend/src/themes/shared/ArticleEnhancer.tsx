@@ -47,6 +47,61 @@ export function ArticleEnhancer() {
       });
     });
 
+    // Heading anchor links: hover shows a "#" that copies the section URL.
+    document
+      .querySelectorAll<HTMLElement>(".article-content h2[id], .article-content h3[id], .article-content h4[id]")
+      .forEach((heading) => {
+        if (heading.dataset.anchorEnhanced === "true") return;
+        heading.dataset.anchorEnhanced = "true";
+        const anchor = document.createElement("a");
+        anchor.className = "heading-anchor";
+        anchor.href = `#${heading.id}`;
+        anchor.setAttribute("aria-label", "复制本节链接");
+        anchor.title = "复制本节链接";
+        anchor.textContent = "#";
+        const onClick = async () => {
+          const url = `${window.location.origin}${window.location.pathname}${window.location.search}#${heading.id}`;
+          try {
+            await navigator.clipboard.writeText(url);
+            anchor.dataset.copied = "true";
+            window.setTimeout(() => {
+              delete anchor.dataset.copied;
+            }, 1500);
+          } catch {
+            // Clipboard may be unavailable; the anchor still navigates.
+          }
+        };
+        anchor.addEventListener("click", onClick);
+        heading.appendChild(anchor);
+        cleanups.push(() => {
+          anchor.removeEventListener("click", onClick);
+          anchor.remove();
+          delete heading.dataset.anchorEnhanced;
+        });
+      });
+
+    // Fade images in once decoded (only hides images that are not loaded yet).
+    document.querySelectorAll<HTMLImageElement>(".article-content img").forEach((img) => {
+      img.decoding = "async";
+      if (img.classList.contains("is-loaded") || img.classList.contains("img-fade")) return;
+      if (img.complete && img.naturalWidth > 0) {
+        img.classList.add("is-loaded");
+        return;
+      }
+      img.classList.add("img-fade");
+      const onLoad = () => {
+        img.classList.add("is-loaded");
+        img.removeEventListener("load", onLoad);
+        img.removeEventListener("error", onLoad);
+      };
+      img.addEventListener("load", onLoad);
+      img.addEventListener("error", onLoad);
+      cleanups.push(() => {
+        img.removeEventListener("load", onLoad);
+        img.removeEventListener("error", onLoad);
+      });
+    });
+
     const onImageClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
       if (!target || target.tagName !== "IMG") return;

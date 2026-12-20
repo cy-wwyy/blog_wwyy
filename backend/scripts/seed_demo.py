@@ -697,7 +697,7 @@ def seed(session: Session, *, reset: bool) -> None:
         "title": "微云",
         "subtitle": "一个产品经理的碎碎念 | 温故而知新",
         "description": "微云的个人博客，记录 AI 时代的思考与心得。",
-        "keywords": "述尔, 产品经理, 独立博客, AI, 技术, 生活记录",
+        "keywords": "微云, 产品经理, 独立博客, AI, 技术, 生活记录",
         "footer_text": "All rights reserved.",
         "avatar_url": media_url(media_by_asset["avatar.png"].storage_key),
         "featured_post_slug": "indie-blog-is-not-dead",
@@ -783,11 +783,11 @@ def seed(session: Session, *, reset: bool) -> None:
             is_published=True,
             content="""## 关于我
 
-你好，我是述尔，一名产品经理。这里记录我在 AI 时代的一些思考与心得。
+你好，我是微云，一名产品经理。这里记录我在 AI 时代的一些思考与心得。
 
 ## 关于博客
 
-「述尔」取自“说给你听”之意。博客用 FastAPI 与 Next.js 搭建，内容全部以 Markdown 保存，随时可以打包带走。
+「微云」是我一直使用的网名。博客用 FastAPI 与 Next.js 搭建，内容全部以 Markdown 保存，随时可以打包带走。
 
 ## 正在做的事
 
@@ -850,7 +850,7 @@ def seed(session: Session, *, reset: bool) -> None:
 
     # Friend links
     link_specs = [
-        ("述尔", "https://are.ink", "一个产品经理的碎碎念", "A", "#ff3546"),
+        ("微云", "https://weiyun.xin", "微云的个人博客", "W", "#ff3546"),
         ("Gridea Pro", "https://gridea.pro", "简洁的桌面端静态博客客户端", "G", "#2563eb"),
         ("Typecho", "https://typecho.org", "轻量级开源博客程序", "T", "#0ea5e9"),
         ("BIIBII", "https://biibii.cn", "记录生活中的技术脉搏", "B", "#f59e0b"),

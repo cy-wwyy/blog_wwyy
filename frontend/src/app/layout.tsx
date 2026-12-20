@@ -36,7 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{var m=localStorage.getItem('blog-theme-mode');if(m==='light'||m==='dark')document.documentElement.dataset.mode=m}catch(e){}",
+              "try{var e=document.documentElement,m=localStorage.getItem('blog-theme-mode');if(m==='light'||m==='dark'){e.dataset.mode=m;e.dataset.themePref=m}else if(m==='system'){e.dataset.mode=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';e.dataset.themePref='system'}else{e.dataset.themePref='default'}}catch(err){}",
           }}
         />
       </head>

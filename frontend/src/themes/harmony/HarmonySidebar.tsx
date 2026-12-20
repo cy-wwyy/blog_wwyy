@@ -2,8 +2,13 @@
 
 import Link from "next/link";
 
-import { formatCount, relativeTime } from "@/lib/format";
-import { getHome, type HomeResponse, type SiteConfigPublic } from "@/lib/public-api";
+import { formatCount, relativeTime, runningDays } from "@/lib/format";
+import {
+  getHome,
+  getRandomPost,
+  type HomeResponse,
+  type SiteConfigPublic,
+} from "@/lib/public-api";
 
 import { HarmonyQuoteWidget } from "./HarmonyQuoteWidget";
 
@@ -34,7 +39,11 @@ export async function HarmonySidebar({
   showProfile?: boolean;
   home?: HomeResponse;
 }) {
-  const data = home ?? (await getHome());
+  const [data, randomData] = await Promise.all([
+    home ?? getHome(),
+    getRandomPost().catch(() => ({ post: null })),
+  ]);
+  const days = runningDays(site.site.site_started_at);
   const seen = new Set<string>();
   const hot = [...data.popular, ...data.latest]
     .filter((post) => {
@@ -166,6 +175,30 @@ export async function HarmonySidebar({
         </div>
       ) : null}
 
+      <div className="hm-widget">
+        <h3 className="hm-widget__title">探索</h3>
+        <div className="hm-quick-links">
+          {randomData.post ? (
+            <Link
+              href={`/post/${randomData.post.slug}`}
+              className="hm-mini-link"
+              title={randomData.post.title}
+            >
+              随便看看
+            </Link>
+          ) : null}
+          <Link href="/series" className="hm-mini-link">
+            系列
+          </Link>
+          <Link href="/guestbook" className="hm-mini-link">
+            留言板
+          </Link>
+          <a href="/feed.xml" className="hm-mini-link">
+            RSS
+          </a>
+        </div>
+        {days ? <p className="hm-sidebar__days">本站已运行 {days} 天</p> : null}
+      </div>
     </aside>
   );
 }

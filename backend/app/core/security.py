@@ -1,5 +1,7 @@
 import hashlib
+import hmac
 import secrets
+import uuid
 
 from pwdlib import PasswordHash
 from pwdlib.hashers.argon2 import Argon2Hasher
@@ -30,3 +32,16 @@ def hash_visitor(ip: str, user_agent: str) -> str:
     """Stable anonymous visitor fingerprint for like de-duplication."""
     payload = f"{ip}|{user_agent}|{settings.VISITOR_HASH_SALT}"
     return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def preview_token(post_id: uuid.UUID) -> str:
+    """Deterministic, unguessable token for draft/preview links."""
+    return hmac.new(
+        settings.VISITOR_HASH_SALT.encode(),
+        f"preview|{post_id}".encode(),
+        hashlib.sha256,
+    ).hexdigest()[:32]
+
+
+def verify_preview_token(post_id: uuid.UUID, token: str) -> bool:
+    return hmac.compare_digest(preview_token(post_id), token.strip())

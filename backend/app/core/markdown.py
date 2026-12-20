@@ -294,6 +294,26 @@ def render_markdown(content: str) -> str:
     )
 
 
+_HEADING_TAG_RE = re.compile(r"<h([23])\b([^>]*)>(.*?)</h\1>", re.S)
+_ID_ATTR_RE = re.compile(r'id="([^"]+)"')
+
+
+def extract_toc(html_content: str) -> list[dict[str, str | int]]:
+    """Extract h2/h3 headings (id, plain text, level) from rendered article HTML."""
+    items: list[dict[str, str | int]] = []
+    for match in _HEADING_TAG_RE.finditer(html_content or ""):
+        level = int(match.group(1))
+        attrs = match.group(2)
+        id_match = _ID_ATTR_RE.search(attrs)
+        if not id_match:
+            continue
+        text = html_lib.unescape(_TAG_PATTERN.sub("", match.group(3))).strip()
+        if not text:
+            continue
+        items.append({"id": html_lib.unescape(id_match.group(1)), "text": text, "level": level})
+    return items
+
+
 def plain_text(content: str) -> str:
     """Best-effort plain-text extraction for excerpts and reading time."""
     text = re.sub(r"```.*?```", " ", content or "", flags=re.S)

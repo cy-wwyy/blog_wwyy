@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { runningDays } from "@/lib/format";
 import type { ThemeShellProps } from "@/themes/types";
 
 import { FlavorHeader } from "./FlavorHeader";
@@ -7,8 +8,10 @@ import { FlavorHeader } from "./FlavorHeader";
 const FOOTER_NAV = [
   { href: "/", label: "首页" },
   { href: "/post", label: "博客" },
+  { href: "/series", label: "系列" },
   { href: "/memos", label: "闪念" },
   { href: "/shelf", label: "书影" },
+  { href: "/guestbook", label: "留言" },
   { href: "/links", label: "友链" },
   { href: "/about", label: "关于" },
 ];
@@ -42,9 +45,11 @@ export function FlavorShell({
   site,
   categoryCount,
   tagCount,
+  randomPost,
   children,
 }: ThemeShellProps) {
   const year = new Date().getFullYear();
+  const days = runningDays(site.site.site_started_at);
   return (
     <div className="theme-flavor">
       <FlavorHeader
@@ -62,6 +67,15 @@ export function FlavorShell({
                 {item.label}
               </Link>
             ))}
+            {randomPost ? (
+              <Link
+                href={`/post/${randomPost.slug}`}
+                className="footer-nav__link"
+                title={randomPost.title}
+              >
+                随便看看
+              </Link>
+            ) : null}
           </nav>
           <div className="footer-social">
             {site.social.github_url ? (
@@ -86,6 +100,28 @@ export function FlavorShell({
                 <WeiboIcon />
               </a>
             ) : null}
+            {site.social.x_url ? (
+              <a
+                className="footer-social__link"
+                href={site.social.x_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="X"
+              >
+                <span className="footer-social__text">X</span>
+              </a>
+            ) : null}
+            {site.social.bilibili_url ? (
+              <a
+                className="footer-social__link"
+                href={site.social.bilibili_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="哔哩哔哩"
+              >
+                <span className="footer-social__text">B</span>
+              </a>
+            ) : null}
             <a className="footer-social__link" href="/feed.xml" aria-label="RSS">
               <RssIcon />
             </a>
@@ -93,7 +129,19 @@ export function FlavorShell({
           <div className="footer-copyright">
             <p>
               © {year} {site.site.title}. {site.site.footer_text || "All rights reserved."}
+              {days ? ` · 已运行 ${days} 天` : ""}
             </p>
+            {site.site.icp_number ? (
+              <p className="footer-icp">
+                <a
+                  href="https://beian.miit.gov.cn/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {site.site.icp_number}
+                </a>
+              </p>
+            ) : null}
           </div>
           <div className="footer-powered">
             <span>

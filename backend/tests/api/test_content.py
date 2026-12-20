@@ -145,19 +145,31 @@ def test_post_lifecycle_visibility_password_and_likes(
     assert body["tags"][0]["slug"] == "life"
     assert body["category"]["slug"] == "essays"
 
-    # Public detail: views increment, fields present.
+    # Public detail: viewing does not mutate counters; a dedicated view endpoint
+    # counts once per visitor/post/day.
     detail = client.get("/api/v1/public/posts/draft-post")
     assert detail.status_code == 200
     data = detail.json()
-    assert data["views"] == 1
+    assert data["views"] == 0
     assert data["is_pinned"] is True
     assert data["summary"] == "摘要"
     assert data["locked"] is False
     assert '<h2 id="小节">' in data["content_html"]
+    assert data["toc"] == [{"id": "小节", "text": "小节", "level": 2}]
+    assert client.get("/api/v1/public/posts/draft-post").json()["views"] == 0
+
+    client.cookies.clear()
+    visitor_a = {"X-Forwarded-For": "203.0.113.8", "User-Agent": "TestBrowserA"}
+    visitor_b = {"X-Forwarded-For": "203.0.113.9", "User-Agent": "TestBrowserB"}
+    first_view = client.post("/api/v1/public/posts/draft-post/view", headers=visitor_a)
+    assert first_view.json() == {"views": 1, "counted": True}
+    repeat = client.post("/api/v1/public/posts/draft-post/view", headers=visitor_a)
+    assert repeat.json() == {"views": 1, "counted": False}
+    other = client.post("/api/v1/public/posts/draft-post/view", headers=visitor_b)
+    assert other.json() == {"views": 2, "counted": True}
     assert client.get("/api/v1/public/posts/draft-post").json()["views"] == 2
 
     # Likes toggle and like notification.
-    client.cookies.clear()
     liked = client.post(
         "/api/v1/public/posts/draft-post/like", headers={"X-Forwarded-For": "203.0.113.5"}
     )

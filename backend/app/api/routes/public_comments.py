@@ -13,7 +13,9 @@ from app import crud
 from app.api.deps import OptionalUser, SessionDep
 from app.api.request_utils import visitor_hash
 from app.api.routes.public import _ensure_can_view, _find_published_post
+from app.core.config import settings
 from app.core.markdown import make_excerpt
+from app.core.notify import notify_new_message
 from app.models import (
     Comment,
     CommentCreate,
@@ -104,6 +106,8 @@ def create_comment(
     _ensure_can_view(post, current_user)
     if post.visibility == PostVisibility.PRIVATE.value:
         raise HTTPException(status_code=404, detail="Post not found")
+    if not crud.get_site_config(session).site.comments_enabled:
+        raise HTTPException(status_code=403, detail="评论已关闭")
     if payload.honeypot.strip():
         raise HTTPException(status_code=400, detail="提交失败，请重试")
 
@@ -168,15 +172,17 @@ def create_comment(
     session.commit()
     session.refresh(comment)
 
+    notification_title = "新回复" if parent_id else "新评论"
+    summary = make_excerpt(content, 80)
     crud.create_notification(
         session,
         type=(
             NotificationType.REPLY.value if parent_id else NotificationType.COMMENT.value
         ),
-        title="新回复" if parent_id else "新评论",
+        title=notification_title,
         content=(
             f"{comment.author_name} 在《{post.title}》下"
-            f"{'回复了评论' if parent_id else '发表了评论'}：{make_excerpt(content, 80)}"
+            f"{'回复了评论' if parent_id else '发表了评论'}：{summary}"
         ),
         link="/admin/comments",
         details={
@@ -186,6 +192,17 @@ def create_comment(
             "parent_id": str(parent_id) if parent_id else None,
             "author_name": comment.author_name,
         },
+    )
+    notify_new_message(
+        crud.get_admin_site_config(session).notifications,
+        event="comment.created",
+        title=notification_title,
+        content=(
+            f"{comment.author_name} 在《{post.title}》下"
+            f"{'回复了评论' if parent_id else '发表了评论'}：{content}"
+        ),
+        author=comment.author_name,
+        url=f"{settings.SITE_BASE_URL.rstrip('/')}/post/{post.slug}",
     )
     return CommentSubmitResponse(
         status=comment.status, message="评论已提交，审核通过后会显示在这里。"

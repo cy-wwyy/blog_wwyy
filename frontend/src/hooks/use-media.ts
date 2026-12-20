@@ -9,17 +9,32 @@ import type { components } from "@/lib/api/schema";
 export type MediaItem = components["schemas"]["MediaPublic"];
 export type MediaList = components["schemas"]["MediaListResponse"];
 
+export interface MediaListOptions {
+  q?: string;
+  sort?: "newest" | "oldest" | "name" | "size";
+  unused?: boolean;
+}
+
 export const mediaKeys = {
   all: ["admin-media"] as const,
-  list: (page: number) => ["admin-media", "list", page] as const,
+  list: (page: number, options?: MediaListOptions) =>
+    ["admin-media", "list", page, options ?? {}] as const,
 };
 
-export function useAdminMedia(page = 1, pageSize = 24) {
+export function useAdminMedia(page = 1, pageSize = 24, options?: MediaListOptions) {
   return useQuery({
-    queryKey: mediaKeys.list(page),
+    queryKey: mediaKeys.list(page, options),
     queryFn: async () => {
       const result = await api.GET("/api/v1/media", {
-        params: { query: { page, page_size: pageSize } },
+        params: {
+          query: {
+            page,
+            page_size: pageSize,
+            q: options?.q || undefined,
+            sort: options?.sort,
+            unused: options?.unused || undefined,
+          },
+        },
       });
       return ensureOk(result.response, result.data, result.error, "媒体加载失败");
     },

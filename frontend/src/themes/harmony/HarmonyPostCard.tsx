@@ -28,7 +28,13 @@ export function HarmonyPostCard({ post }: { post: PostCardPublic }) {
         </Link>
         {post.summary ? <p className="hm-card__desc">{post.summary}</p> : null}
         <div className="hm-card__meta">
-          <span className="hm-card__cat">{post.category?.name ?? "随笔"}</span>
+          {post.series ? (
+            <Link href={`/series/${post.series.slug}`} className="hm-card__cat">
+              {post.series.name}
+            </Link>
+          ) : (
+            <span className="hm-card__cat">{post.category?.name ?? "随笔"}</span>
+          )}
           <time className="hm-card__date" dateTime={post.published_at ?? undefined}>
             {formatMonthDay(post.published_at)}
           </time>

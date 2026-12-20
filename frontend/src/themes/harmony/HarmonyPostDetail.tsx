@@ -5,14 +5,26 @@ import Link from "next/link";
 import { formatDate } from "@/lib/format";
 import type { PostDetailPageProps } from "@/themes/types";
 import { ArticleContentArea } from "@/themes/shared/ArticleContentArea";
+import { ArticleToc } from "@/themes/shared/ArticleToc";
 import { PostLikeButton } from "@/themes/shared/PostLikeButton";
+import { PostViews } from "@/themes/shared/PostViews";
 import { PublicComments } from "@/themes/shared/PublicComments";
+import { ReadingProgress } from "@/themes/shared/ReadingProgress";
+import { SeriesNav } from "@/themes/shared/SeriesNav";
+import { ShareBar } from "@/themes/shared/ShareBar";
 
 import { HarmonySidebar } from "./HarmonySidebar";
 
-export function HarmonyPostDetail({ site, post }: PostDetailPageProps) {
+export function HarmonyPostDetail({
+  site,
+  post,
+  preview = false,
+}: PostDetailPageProps) {
+  const updated = formatDate(post.updated_at);
+  const showUpdated = Boolean(updated && updated !== formatDate(post.published_at));
   return (
     <div className="hm-layout">
+      {!post.locked ? <ReadingProgress /> : null}
       <div className="hm-main">
         <article>
           <header className="hm-article-hero">
@@ -22,7 +34,14 @@ export function HarmonyPostDetail({ site, post }: PostDetailPageProps) {
             <nav className="hm-article-hero__crumbs" aria-label="面包屑">
               <Link href="/">首页</Link>
               <span>/</span>
-              {post.category ? (
+              {post.series ? (
+                <>
+                  <Link href={`/series/${post.series.slug}`}>
+                    {post.series.name}
+                  </Link>
+                  <span>/</span>
+                </>
+              ) : post.category ? (
                 <>
                   <Link href={`/category/${post.category.slug}`}>
                     {post.category.name}
@@ -37,13 +56,27 @@ export function HarmonyPostDetail({ site, post }: PostDetailPageProps) {
               <div className="hm-article-hero__meta">
                 <span>{site.author.display_name}</span>
                 <span>{formatDate(post.published_at)}</span>
-                <span>{post.views} 阅读</span>
+                <PostViews
+                  slug={post.slug}
+                  initialViews={post.views}
+                  suffix="阅读"
+                  track={!post.locked && !preview}
+                />
                 <span>{post.reading_minutes} 分钟阅读</span>
+                {showUpdated ? <span>更新于 {updated}</span> : null}
               </div>
             </div>
           </header>
 
           <div className="hm-panel">
+            {!post.locked && post.series && post.series_posts.length > 0 ? (
+              <SeriesNav
+                series={post.series}
+                posts={post.series_posts}
+                currentSlug={post.slug}
+              />
+            ) : null}
+            <ArticleToc items={post.toc} />
             <ArticleContentArea post={post} />
             {!post.locked ? (
               <div className="endmark" aria-hidden="true">
@@ -62,12 +95,15 @@ export function HarmonyPostDetail({ site, post }: PostDetailPageProps) {
                   </Link>
                 ))}
               </div>
-              <PostLikeButton
-                slug={post.slug}
-                initialLiked={post.liked}
-                initialCount={post.like_count}
-              />
+              {!preview ? (
+                <PostLikeButton
+                  slug={post.slug}
+                  initialLiked={post.liked}
+                  initialCount={post.like_count}
+                />
+              ) : null}
             </div>
+            {!post.locked && !preview ? <ShareBar title={post.title} /> : null}
           </div>
         </article>
 
@@ -131,7 +167,12 @@ export function HarmonyPostDetail({ site, post }: PostDetailPageProps) {
           </nav>
         ) : null}
 
-        {!post.locked ? <PublicComments postSlug={post.slug} /> : null}
+        {!post.locked && !preview ? (
+          <PublicComments
+            postSlug={post.slug}
+            commentsEnabled={site.site.comments_enabled}
+          />
+        ) : null}
       </div>
       <HarmonySidebar site={site} showProfile />
     </div>

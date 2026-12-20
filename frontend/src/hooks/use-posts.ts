@@ -11,6 +11,7 @@ export type PostAdminDetail = components["schemas"]["PostAdminDetail"];
 export type PostAdminListResponse = components["schemas"]["PostAdminListResponse"];
 export type PostCreate = components["schemas"]["PostCreate"];
 export type PostUpdate = components["schemas"]["PostUpdate"];
+export type PostRevision = components["schemas"]["PostRevisionPublic"];
 
 export interface PostListParams {
   page?: number;
@@ -21,6 +22,7 @@ export interface PostListParams {
   tagId?: string;
   q?: string;
   pinned?: boolean;
+  sort?: "updated" | "published" | "created" | "views";
 }
 
 export const postKeys = {
@@ -44,6 +46,7 @@ export function useAdminPosts(params: PostListParams) {
             tag_id: params.tagId || undefined,
             q: params.q || undefined,
             pinned: params.pinned,
+            sort: params.sort,
           },
         },
       });
@@ -130,6 +133,61 @@ export function useSetPostStatus() {
       return ensureOk(result.response, result.data, result.error, "更新文章状态失败");
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: postKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+}
+
+export function useBatchPosts() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      ids,
+      action,
+    }: {
+      ids: string[];
+      action: "publish" | "draft" | "delete";
+    }) => {
+      const result = await api.POST("/api/v1/posts/batch", {
+        body: { ids, action },
+      });
+      return ensureOk(result.response, result.data, result.error, "批量操作失败");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: postKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+}
+
+export function usePostRevisions(postId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: [...postKeys.detail(postId ?? ""), "revisions"] as const,
+    enabled: Boolean(postId) && enabled,
+    queryFn: async () => {
+      const result = await api.GET("/api/v1/posts/{post_id}/revisions", {
+        params: { path: { post_id: postId as string } },
+      });
+      return ensureOk(result.response, result.data, result.error, "历史版本加载失败");
+    },
+  });
+}
+
+export function useRestoreRevision(postId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (revisionId: string) => {
+      const result = await api.POST(
+        "/api/v1/posts/{post_id}/revisions/{revision_id}/restore",
+        {
+          params: { path: { post_id: postId, revision_id: revisionId } },
+        }
+      );
+      return ensureOk(result.response, result.data, result.error, "恢复历史版本失败");
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(postKeys.detail(postId), data);
       queryClient.invalidateQueries({ queryKey: postKeys.all });
       queryClient.invalidateQueries({ queryKey: ["overview"] });
     },

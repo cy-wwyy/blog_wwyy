@@ -3,7 +3,9 @@
 /* eslint-disable @next/next/no-img-element */
 
 import {
+  BellRingIcon,
   CheckIcon,
+  DownloadIcon,
   ExternalLinkIcon,
   ImagePlusIcon,
   KeyRoundIcon,
@@ -49,6 +51,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { useAdminPosts } from "@/hooks/use-posts";
@@ -73,6 +76,11 @@ export function AdminSettingsView() {
   const [description, setDescription] = useState("");
   const [keywords, setKeywords] = useState("");
   const [footerText, setFooterText] = useState("");
+  const [siteUrl, setSiteUrl] = useState("");
+  const [siteStartedAt, setSiteStartedAt] = useState("");
+  const [icpNumber, setIcpNumber] = useState("");
+  const [commentsEnabled, setCommentsEnabled] = useState(true);
+  const [analyticsScript, setAnalyticsScript] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [heroImageUrl, setHeroImageUrl] = useState("");
   const [featuredSlug, setFeaturedSlug] = useState("none");
@@ -82,6 +90,14 @@ export function AdminSettingsView() {
   const [githubUrl, setGithubUrl] = useState("");
   const [weiboUrl, setWeiboUrl] = useState("");
   const [email, setEmail] = useState("");
+  const [xUrl, setXUrl] = useState("");
+  const [bilibiliUrl, setBilibiliUrl] = useState("");
+
+  const [webhookEnabled, setWebhookEnabled] = useState(false);
+  const [webhookUrl, setWebhookUrl] = useState("");
+  const [emailNotifyEnabled, setEmailNotifyEnabled] = useState(false);
+  const [emailTo, setEmailTo] = useState("");
+  const [exporting, setExporting] = useState<string | null>(null);
 
   useEffect(() => {
     const data = settingsQuery.data;
@@ -92,12 +108,23 @@ export function AdminSettingsView() {
     setDescription(data.site.description ?? "");
     setKeywords(data.site.keywords ?? "");
     setFooterText(data.site.footer_text ?? "");
+    setSiteUrl(data.site.site_url ?? "");
+    setSiteStartedAt(data.site.site_started_at ?? "");
+    setIcpNumber(data.site.icp_number ?? "");
+    setCommentsEnabled(data.site.comments_enabled ?? true);
+    setAnalyticsScript(data.site.analytics_script ?? "");
     setAvatarUrl(data.site.avatar_url ?? "");
     setHeroImageUrl(data.site.hero_image_url ?? "");
     setFeaturedSlug(data.site.featured_post_slug ?? "none");
     setGithubUrl(data.social.github_url ?? "");
     setWeiboUrl(data.social.weibo_url ?? "");
     setEmail(data.social.email ?? "");
+    setXUrl(data.social.x_url ?? "");
+    setBilibiliUrl(data.social.bilibili_url ?? "");
+    setWebhookEnabled(data.notifications.webhook_enabled ?? false);
+    setWebhookUrl(data.notifications.webhook_url ?? "");
+    setEmailNotifyEnabled(data.notifications.email_enabled ?? false);
+    setEmailTo(data.notifications.email_to ?? "");
   }, [settingsQuery.data]);
 
   async function saveSite() {
@@ -110,6 +137,11 @@ export function AdminSettingsView() {
           description: description.trim(),
           keywords: keywords.trim(),
           footer_text: footerText.trim(),
+          site_url: siteUrl.trim() || null,
+          site_started_at: siteStartedAt.trim() || null,
+          icp_number: icpNumber.trim() || null,
+          comments_enabled: commentsEnabled,
+          analytics_script: analyticsScript.trim() || null,
           avatar_url: avatarUrl.trim() || null,
           hero_image_url: heroImageUrl.trim() || null,
           featured_post_slug: featuredSlug === "none" ? null : featuredSlug,
@@ -129,11 +161,55 @@ export function AdminSettingsView() {
           github_url: githubUrl.trim() || null,
           weibo_url: weiboUrl.trim() || null,
           email: email.trim() || null,
+          x_url: xUrl.trim() || null,
+          bilibili_url: bilibiliUrl.trim() || null,
         },
       });
       toast.add({ title: "社交链接已保存", type: "success" });
     } catch (error) {
       toast.add({ title: "保存失败", description: (error as Error).message, type: "error" });
+    }
+  }
+
+  async function saveNotify() {
+    try {
+      await updateSetting.mutateAsync({
+        key: "notify",
+        value: {
+          webhook_enabled: webhookEnabled,
+          webhook_url: webhookUrl.trim() || null,
+          email_enabled: emailNotifyEnabled,
+          email_to: emailTo.trim() || null,
+        },
+      });
+      toast.add({ title: "通知设置已保存", type: "success" });
+    } catch (error) {
+      toast.add({ title: "保存失败", description: (error as Error).message, type: "error" });
+    }
+  }
+
+  async function downloadBackup(path: string, fallbackName: string) {
+    setExporting(path);
+    try {
+      const response = await fetch(path, { credentials: "include" });
+      if (!response.ok) throw new Error("导出失败，请稍后重试");
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const match = disposition.match(/filename="?([^"]+)"?/);
+      const filename = match?.[1] ?? fallbackName;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.add({ title: "导出完成", description: filename, type: "success" });
+    } catch (error) {
+      toast.add({ title: "导出失败", description: (error as Error).message, type: "error" });
+    } finally {
+      setExporting(null);
     }
   }
 
@@ -212,6 +288,62 @@ export function AdminSettingsView() {
               onChange={(event) => setKeywords(event.target.value)}
               placeholder="用逗号分隔"
             />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="site-url">站点地址</FieldLabel>
+              <Input
+                id="site-url"
+                value={siteUrl}
+                onChange={(event) => setSiteUrl(event.target.value)}
+                placeholder="https://example.com"
+              />
+              <FieldDescription>用于生成 canonical、Open Graph 与 RSS 中的绝对链接。</FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="site-started-at">建站日期</FieldLabel>
+              <Input
+                id="site-started-at"
+                type="date"
+                value={siteStartedAt}
+                onChange={(event) => setSiteStartedAt(event.target.value)}
+              />
+              <FieldDescription>可选，设置后页脚会显示「已运行 N 天」。</FieldDescription>
+            </Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="site-icp">ICP 备案号</FieldLabel>
+              <Input
+                id="site-icp"
+                value={icpNumber}
+                onChange={(event) => setIcpNumber(event.target.value)}
+                placeholder="例如：京ICP备00000000号"
+              />
+              <FieldDescription>填写后显示在前台页脚，并链接到工信部备案系统。</FieldDescription>
+            </Field>
+            <Field orientation="horizontal" className="items-center pt-6">
+              <Switch
+                id="site-comments-enabled"
+                checked={commentsEnabled}
+                onCheckedChange={(checked) => setCommentsEnabled(Boolean(checked))}
+              />
+              <FieldLabel htmlFor="site-comments-enabled">开放评论与留言板</FieldLabel>
+            </Field>
+          </div>
+          <Field>
+            <FieldLabel htmlFor="site-analytics">统计代码 / 自定义脚本</FieldLabel>
+            <Textarea
+              id="site-analytics"
+              value={analyticsScript}
+              onChange={(event) => setAnalyticsScript(event.target.value)}
+              rows={4}
+              placeholder="粘贴 Umami / Plausible / Google Analytics 等统计代码（可包含 <script> 标签）"
+              className="font-mono text-xs"
+            />
+            <FieldDescription>
+              插入到前台页面底部，仅对公开访问的页面生效；请只粘贴你信任的代码。
+            </FieldDescription>
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
@@ -354,6 +486,24 @@ export function AdminSettingsView() {
                 placeholder="https://weibo.com/…"
               />
             </Field>
+            <Field>
+              <FieldLabel htmlFor="social-x">X（Twitter）地址</FieldLabel>
+              <Input
+                id="social-x"
+                value={xUrl}
+                onChange={(event) => setXUrl(event.target.value)}
+                placeholder="https://x.com/username"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="social-bilibili">哔哩哔哩地址</FieldLabel>
+              <Input
+                id="social-bilibili"
+                value={bilibiliUrl}
+                onChange={(event) => setBilibiliUrl(event.target.value)}
+                placeholder="https://space.bilibili.com/…"
+              />
+            </Field>
           </div>
           <Field>
             <FieldLabel htmlFor="social-email">联系邮箱</FieldLabel>
@@ -375,6 +525,129 @@ export function AdminSettingsView() {
               <SaveIcon data-icon="inline-start" />
             )}
             保存社交链接
+          </Button>
+        </div>
+      </section>
+
+      <section className="admin-glass-card rounded-2xl p-4 sm:p-5">
+        <div className="mb-4 flex items-center gap-2">
+          <span className="admin-quick-icon grid size-8 place-items-center rounded-lg [&_svg]:size-4">
+            <BellRingIcon />
+          </span>
+          <div>
+            <h2 className="text-[15px] font-semibold tracking-tight">新评论通知</h2>
+            <p className="text-xs text-muted-foreground">
+              有新评论或留言时，通过 Webhook 或邮件提醒你。
+            </p>
+          </div>
+        </div>
+        <FieldGroup>
+          <Field orientation="horizontal">
+            <Switch
+              id="notify-webhook-enabled"
+              checked={webhookEnabled}
+              onCheckedChange={(checked) => setWebhookEnabled(Boolean(checked))}
+            />
+            <FieldLabel htmlFor="notify-webhook-enabled">启用 Webhook</FieldLabel>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="notify-webhook-url">Webhook 地址</FieldLabel>
+            <Input
+              id="notify-webhook-url"
+              value={webhookUrl}
+              onChange={(event) => setWebhookUrl(event.target.value)}
+              placeholder="https://example.com/webhook"
+              disabled={!webhookEnabled}
+            />
+            <FieldDescription>
+              以 POST JSON 发送 event、title、content、author、url、created_at 字段。
+            </FieldDescription>
+          </Field>
+          <Field orientation="horizontal">
+            <Switch
+              id="notify-email-enabled"
+              checked={emailNotifyEnabled}
+              onCheckedChange={(checked) => setEmailNotifyEnabled(Boolean(checked))}
+            />
+            <FieldLabel htmlFor="notify-email-enabled">启用邮件通知</FieldLabel>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="notify-email-to">接收邮箱</FieldLabel>
+            <Input
+              id="notify-email-to"
+              type="email"
+              value={emailTo}
+              onChange={(event) => setEmailTo(event.target.value)}
+              placeholder="you@example.com"
+              disabled={!emailNotifyEnabled}
+            />
+            <FieldDescription>
+              发信 SMTP 服务器通过后端环境变量配置：SMTP_HOST、SMTP_PORT、SMTP_USERNAME、
+              SMTP_PASSWORD、SMTP_FROM（可选 SMTP_TLS / SMTP_SSL）。
+            </FieldDescription>
+          </Field>
+        </FieldGroup>
+        <Separator className="my-4" />
+        <div className="flex justify-end">
+          <Button disabled={savingKey === "notify"} onClick={() => void saveNotify()}>
+            {savingKey === "notify" ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <SaveIcon data-icon="inline-start" />
+            )}
+            保存通知设置
+          </Button>
+        </div>
+      </section>
+
+      <section className="admin-glass-card rounded-2xl p-4 sm:p-5">
+        <div className="mb-4 flex items-center gap-2">
+          <span className="admin-quick-icon grid size-8 place-items-center rounded-lg [&_svg]:size-4">
+            <DownloadIcon />
+          </span>
+          <div>
+            <h2 className="text-[15px] font-semibold tracking-tight">数据备份</h2>
+            <p className="text-xs text-muted-foreground">
+              导出全部内容，用于本地备份或迁移；图片文件请另行备份上传目录。
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={exporting !== null}
+            onClick={() =>
+              void downloadBackup(
+                "/api/v1/backup/export.json",
+                "blog-wwyy-backup.json"
+              )
+            }
+          >
+            {exporting === "/api/v1/backup/export.json" ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <DownloadIcon data-icon="inline-start" />
+            )}
+            导出 JSON 备份
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={exporting !== null}
+            onClick={() =>
+              void downloadBackup(
+                "/api/v1/backup/markdown.zip",
+                "blog-wwyy-markdown.zip"
+              )
+            }
+          >
+            {exporting === "/api/v1/backup/markdown.zip" ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <DownloadIcon data-icon="inline-start" />
+            )}
+            导出 Markdown 压缩包
           </Button>
         </div>
       </section>

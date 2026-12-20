@@ -5,12 +5,15 @@
 import {
   ArrowLeftIcon,
   CheckIcon,
+  ExternalLinkIcon,
+  HistoryIcon,
   ImageIcon,
   ImagePlusIcon,
   PlusIcon,
   SaveIcon,
   SendIcon,
   SlidersHorizontalIcon,
+  SparklesIcon,
   XIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -18,6 +21,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import type { MarkdownEditorHandle } from "@/components/admin/markdown-editor";
 import { MediaPickerDialog } from "@/components/admin/media-picker-dialog";
 import { AdminPageActions } from "@/components/admin/page-actions";
@@ -57,16 +61,26 @@ import { toast } from "@/components/ui/toast";
 import {
   useAdminPost,
   useCreatePost,
+  usePostRevisions,
+  useRestoreRevision,
   useUpdatePost,
+  type PostAdminDetail,
   type PostCreate,
+  type PostRevision,
   type PostUpdate,
 } from "@/hooks/use-posts";
+import { useAdminSeries } from "@/hooks/use-series";
 import {
   useAdminCategories,
   useAdminTags,
   useCreateTag,
   type CategoryAdmin,
 } from "@/hooks/use-taxonomy";
+import {
+  formatDateTime,
+  isoToShanghaiInput,
+  shanghaiInputToIso,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const MarkdownEditor = dynamic(
@@ -97,6 +111,9 @@ interface FormSnapshotFields {
   visibility: PostVisibility;
   isPinned: boolean;
   categoryId: string;
+  seriesId: string;
+  seriesOrder: string;
+  publishedAt: string;
   tagIds: string[];
   coverId: string | null;
 }
@@ -117,9 +134,27 @@ const EMPTY_FORM_SNAPSHOT = formSnapshotOf({
   visibility: "public",
   isPinned: false,
   categoryId: "none",
+  seriesId: "none",
+  seriesOrder: "0",
+  publishedAt: "",
   tagIds: [],
   coverId: null,
 });
+
+function summarizeMarkdown(markdown: string, limit = 120): string {
+  const text = markdown
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
+    .replace(/[*_~|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (text.length <= limit) return text;
+  return `${text.slice(0, limit).trimEnd()}…`;
+}
 
 function formatSavedTime(date: Date): string {
   return new Intl.DateTimeFormat("zh-CN", {
@@ -158,10 +193,14 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   const postQuery = useAdminPost(postId);
   const categoriesQuery = useAdminCategories();
   const tagsQuery = useAdminTags();
+  const seriesQuery = useAdminSeries();
   const createPost = useCreatePost();
   const updatePost = useUpdatePost(postId ?? "");
   const createTag = useCreateTag();
   const updatePostAsync = updatePost.mutateAsync;
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const revisionsQuery = usePostRevisions(postId, historyOpen);
+  const restoreRevision = useRestoreRevision(postId ?? "");
 
   const initialized = useRef(false);
   const editorRef = useRef<MarkdownEditorHandle>(null);
@@ -181,6 +220,9 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   const [visibility, setVisibility] = useState<PostVisibility>("public");
   const [isPinned, setIsPinned] = useState(false);
   const [categoryId, setCategoryId] = useState("none");
+  const [seriesId, setSeriesId] = useState("none");
+  const [seriesOrder, setSeriesOrder] = useState("0");
+  const [publishedAtInput, setPublishedAtInput] = useState("");
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [coverId, setCoverId] = useState<string | null>(null);
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
@@ -192,14 +234,22 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [autosaving, setAutosaving] = useState(false);
+  const [editorKey, setEditorKey] = useState(0);
+  const [expandedRevisionId, setExpandedRevisionId] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState<PostRevision | null>(null);
+  const [scheduleNow, setScheduleNow] = useState<number | null>(null);
 
-  // Load an existing post once.
   useEffect(() => {
-    const data = postQuery.data;
-    if (!data || initialized.current) return;
-    initialized.current = true;
+    const frame = window.requestAnimationFrame(() => setScheduleNow(Date.now()));
+    return () => window.cancelAnimationFrame(frame);
+  }, [publishedAtInput, status]);
+
+  const applyPostDetail = useCallback((data: PostAdminDetail) => {
     const nextStatus: PostStatus = data.status === "published" ? "published" : "draft";
     const nextCategoryId = data.category_id ?? "none";
+    const nextSeriesId = data.series_id ?? "none";
+    const nextSeriesOrder = String(data.series_order ?? 0);
+    const nextPublishedAt = isoToShanghaiInput(data.published_at);
     const nextTagIds = data.tags.map((tag) => tag.id);
     const nextCoverId = data.cover_media_id ?? null;
     const nextSummary = data.summary ?? "";
@@ -214,10 +264,16 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     setVisibility(data.visibility);
     setIsPinned(data.is_pinned);
     setCategoryId(nextCategoryId);
+    setSeriesId(nextSeriesId);
+    setSeriesOrder(nextSeriesOrder);
+    setPublishedAtInput(nextPublishedAt);
     setTagIds(nextTagIds);
     setCoverId(nextCoverId);
     setCoverUrl(data.cover_url ?? null);
     setHasPassword(data.has_password);
+    setPassword("");
+    setRemovePassword(false);
+    setEditorKey((current) => current + 1);
     setSavedSnapshot(
       formSnapshotOf({
         title: data.title,
@@ -227,12 +283,23 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
         visibility: data.visibility,
         isPinned: data.is_pinned,
         categoryId: nextCategoryId,
+        seriesId: nextSeriesId,
+        seriesOrder: nextSeriesOrder,
+        publishedAt: nextPublishedAt,
         tagIds: nextTagIds,
         coverId: nextCoverId,
       })
     );
     setReady(true);
-  }, [postQuery.data]);
+  }, []);
+
+  // Load an existing post once.
+  useEffect(() => {
+    const data = postQuery.data;
+    if (!data || initialized.current) return;
+    initialized.current = true;
+    applyPostDetail(data);
+  }, [postQuery.data, applyPostDetail]);
 
   // For a new post, restore an unsaved local draft (if any) before mounting
   // the editor, so the editor is seeded with the restored Markdown.
@@ -261,6 +328,15 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
             setIsPinned(Boolean(draft.isPinned));
             setCategoryId(
               typeof draft.categoryId === "string" ? draft.categoryId : "none"
+            );
+            setSeriesId(
+              typeof draft.seriesId === "string" ? draft.seriesId : "none"
+            );
+            setSeriesOrder(
+              typeof draft.seriesOrder === "string" ? draft.seriesOrder : "0"
+            );
+            setPublishedAtInput(
+              typeof draft.publishedAt === "string" ? draft.publishedAt : ""
             );
             setTagIds(
               Array.isArray(draft.tagIds)
@@ -292,6 +368,24 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     [categoriesQuery.data]
   );
   const tags = tagsQuery.data ?? [];
+  const seriesOptions = seriesQuery.data ?? [];
+  const previewHref =
+    isEditing && postId && postQuery.data?.preview_token
+      ? `/preview/${postId}?token=${encodeURIComponent(postQuery.data.preview_token)}`
+      : null;
+  const isScheduled = Boolean(
+    status === "published" &&
+      publishedAtInput &&
+      scheduleNow !== null &&
+      new Date(shanghaiInputToIso(publishedAtInput) ?? 0).getTime() > scheduleNow
+  );
+  const prePublishWarnings: string[] = [];
+  if (!summary.trim()) prePublishWarnings.push("未填写摘要，列表将自动截取正文开头");
+  if (!coverId) prePublishWarnings.push("未选择封面图");
+  if (categoryId === "none" && seriesId === "none") {
+    prePublishWarnings.push("未选择分类或系列");
+  }
+  if (tagIds.length === 0) prePublishWarnings.push("未添加标签");
 
   const formSnapshot = useMemo(
     () =>
@@ -303,10 +397,26 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
         visibility,
         isPinned,
         categoryId,
+        seriesId,
+        seriesOrder,
+        publishedAt: publishedAtInput,
         tagIds,
         coverId,
       }),
-    [title, slug, summary, status, visibility, isPinned, categoryId, tagIds, coverId]
+    [
+      title,
+      slug,
+      summary,
+      status,
+      visibility,
+      isPinned,
+      categoryId,
+      seriesId,
+      seriesOrder,
+      publishedAtInput,
+      tagIds,
+      coverId,
+    ]
   );
   const isDirty = ready && (contentDirty || formSnapshot !== savedSnapshot);
 
@@ -342,7 +452,9 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
         latestMarkdown.trim() ||
         tagIds.length > 0 ||
         coverId ||
-        categoryId !== "none"
+        categoryId !== "none" ||
+        seriesId !== "none" ||
+        publishedAtInput
     );
     if (!hasDraft) {
       try {
@@ -363,6 +475,9 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
           visibility,
           isPinned,
           categoryId,
+          seriesId,
+          seriesOrder,
+          publishedAt: publishedAtInput,
           tagIds,
         };
         window.localStorage.setItem(
@@ -385,6 +500,9 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     visibility,
     isPinned,
     categoryId,
+    seriesId,
+    seriesOrder,
+    publishedAtInput,
     tagIds,
     coverId,
   ]);
@@ -411,6 +529,9 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
         visibility,
         is_pinned: isPinned,
         category_id: categoryId === "none" ? null : categoryId,
+        series_id: seriesId === "none" ? null : seriesId,
+        series_order: Number.parseInt(seriesOrder, 10) || 0,
+        published_at: shanghaiInputToIso(publishedAtInput),
         tag_ids: tagIds,
         cover_media_id: coverId,
       };
@@ -426,6 +547,9 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
               visibility,
               isPinned,
               categoryId,
+              seriesId,
+              seriesOrder,
+              publishedAt: publishedAtInput,
               tagIds,
               coverId,
             })
@@ -461,6 +585,9 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     visibility,
     isPinned,
     categoryId,
+    seriesId,
+    seriesOrder,
+    publishedAtInput,
     tagIds,
     coverId,
     latestMarkdown,
@@ -506,6 +633,9 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
       visibility,
       is_pinned: isPinned,
       category_id: categoryId === "none" ? null : categoryId,
+      series_id: seriesId === "none" ? null : seriesId,
+      series_order: Number.parseInt(seriesOrder, 10) || 0,
+      published_at: shanghaiInputToIso(publishedAtInput),
       tag_ids: tagIds,
       cover_media_id: coverId,
     };
@@ -527,6 +657,8 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
         setPassword("");
         setRemovePassword(false);
         setLatestMarkdown(markdown);
+        const nextPublishedAt = isoToShanghaiInput(updated.published_at);
+        setPublishedAtInput(nextPublishedAt);
         setSavedSnapshot(
           formSnapshotOf({
             title,
@@ -536,6 +668,9 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
             visibility,
             isPinned,
             categoryId,
+            seriesId,
+            seriesOrder,
+            publishedAt: nextPublishedAt,
             tagIds,
             coverId,
           })
@@ -567,6 +702,34 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     } catch (error) {
       toast.add({ title: "保存失败", description: (error as Error).message, type: "error" });
     }
+  }
+
+  async function handleRestoreRevision() {
+    if (!restoring || !postId) return;
+    try {
+      const updated = await restoreRevision.mutateAsync(restoring.id);
+      applyPostDetail(updated);
+      toast.add({
+        title: "已恢复历史版本",
+        description: `内容已恢复为 ${formatDateTime(restoring.created_at)} 的版本`,
+        type: "success",
+      });
+      setRestoring(null);
+      setHistoryOpen(false);
+    } catch (error) {
+      toast.add({ title: "恢复失败", description: (error as Error).message, type: "error" });
+    }
+  }
+
+  async function handleGenerateSummary() {
+    const markdown = editorRef.current?.getMarkdown() ?? latestMarkdown;
+    const excerpt = summarizeMarkdown(markdown);
+    if (!excerpt) {
+      toast.add({ title: "正文还是空的", description: "先写一些正文再提取摘要。", type: "info" });
+      return;
+    }
+    setSummary(excerpt);
+    toast.add({ title: "已从正文提取摘要", type: "success" });
   }
 
   if (isEditing && postQuery.isPending) {
@@ -664,6 +827,42 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
           <ArrowLeftIcon data-icon="inline-start" />
           <span className="hidden sm:inline">返回列表</span>
         </Button>
+        {previewHref ? (
+          <Button
+            variant="outline"
+            render={
+              <a href={previewHref} target="_blank" rel="noreferrer" />
+            }
+            nativeButton={false}
+            aria-label="预览文章"
+            title="在新标签页预览（草稿也可查看）"
+          >
+            <ExternalLinkIcon data-icon="inline-start" />
+            <span className="hidden sm:inline">预览</span>
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            disabled
+            aria-label="预览文章"
+            title="保存后可预览"
+            className="hidden sm:inline-flex"
+          >
+            <ExternalLinkIcon data-icon="inline-start" />
+            预览
+          </Button>
+        )}
+        {isEditing ? (
+          <Button
+            variant="outline"
+            aria-label="历史版本"
+            title="历史版本"
+            onClick={() => setHistoryOpen(true)}
+          >
+            <HistoryIcon data-icon="inline-start" />
+            <span className="hidden sm:inline">历史</span>
+          </Button>
+        ) : null}
         <Button
           variant="outline"
           aria-label="文章设置"
@@ -714,7 +913,7 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
 
         <div className="min-w-0">
           <MarkdownEditor
-            key={postId ?? "new"}
+            key={`${postId ?? "new"}-${editorKey}`}
             editorRef={editorRef}
             value={initialContent}
             onChange={handleEditorChange}
@@ -788,6 +987,35 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
                     <FieldDescription>顶栏的「发布」按钮会同时把状态设为已发布。</FieldDescription>
                   </Field>
                   <Field>
+                    <FieldLabel htmlFor="post-published-at">发布时间（北京时间）</FieldLabel>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="post-published-at"
+                        type="datetime-local"
+                        value={publishedAtInput}
+                        onChange={(event) => setPublishedAtInput(event.target.value)}
+                        className="flex-1"
+                      />
+                      {publishedAtInput ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setPublishedAtInput("")}
+                        >
+                          立即
+                        </Button>
+                      ) : null}
+                    </div>
+                    <FieldDescription>
+                      {isScheduled
+                        ? "已设置为定时发布：到达该时间后文章才会出现在前台。"
+                        : publishedAtInput
+                          ? "留空则保存发布时立即生效；填写未来时间可定时发布。"
+                          : "留空表示保存发布时立即生效。"}
+                    </FieldDescription>
+                  </Field>
+                  <Field>
                     <FieldLabel>可见性</FieldLabel>
                     <Select
                       value={visibility}
@@ -849,6 +1077,46 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
                       </SelectContent>
                     </Select>
                   </Field>
+                  <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
+                    <Field>
+                      <FieldLabel>所属系列</FieldLabel>
+                      <Select
+                        value={seriesId}
+                        onValueChange={(value) => setSeriesId(String(value ?? "none"))}
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue>
+                            {seriesId === "none"
+                              ? "不加入系列"
+                              : (seriesOptions.find((item) => item.id === seriesId)?.name ??
+                                "不加入系列")}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            <SelectItem value="none">不加入系列</SelectItem>
+                            {seriesOptions.map((item) => (
+                              <SelectItem key={item.id} value={item.id}>
+                                {item.name}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="post-series-order">系列顺序</FieldLabel>
+                      <Input
+                        id="post-series-order"
+                        type="number"
+                        min={0}
+                        value={seriesOrder}
+                        disabled={seriesId === "none"}
+                        onChange={(event) => setSeriesOrder(event.target.value)}
+                      />
+                    </Field>
+                  </div>
+                  <FieldDescription>系列内按顺序从小到大排列，可在「系列」页面维护系列。</FieldDescription>
                   <Field>
                     <FieldLabel htmlFor="post-password">访问密码</FieldLabel>
                     <Input
@@ -883,6 +1151,32 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
                     )}
                   </Field>
                 </FieldGroup>
+              </section>
+
+              <section className="admin-glass-card rounded-2xl p-4 sm:p-5">
+                <h2 className="mb-3 text-[15px] font-semibold tracking-tight">发布检查</h2>
+                {prePublishWarnings.length === 0 ? (
+                  <div className="flex items-center gap-2 text-sm text-primary">
+                    <CheckIcon className="size-4" />
+                    发布要素齐全，可以发布了。
+                  </div>
+                ) : (
+                  <ul className="flex flex-col gap-1.5 text-sm text-muted-foreground">
+                    {prePublishWarnings.map((warning) => (
+                      <li key={warning} className="flex items-center gap-2">
+                        <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+                          建议
+                        </Badge>
+                        {warning}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {isScheduled ? (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    当前为定时发布，{formatDateTime(shanghaiInputToIso(publishedAtInput))} 后自动上线。
+                  </p>
+                ) : null}
               </section>
 
               <section className="admin-glass-card rounded-2xl p-4 sm:p-5">
@@ -1007,18 +1301,136 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
               </section>
 
               <section className="admin-glass-card rounded-2xl p-4 sm:p-5">
-                <Field>
+                <div className="mb-2 flex items-center justify-between gap-2">
                   <FieldLabel htmlFor="post-summary">摘要</FieldLabel>
-                  <Textarea
-                    id="post-summary"
-                    value={summary}
-                    onChange={(event) => setSummary(event.target.value)}
-                    rows={4}
-                    placeholder="留空时前台列表会从正文自动提取摘要"
-                  />
-                </Field>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => void handleGenerateSummary()}
+                  >
+                    <SparklesIcon data-icon="inline-start" />
+                    从正文提取
+                  </Button>
+                </div>
+                <Textarea
+                  id="post-summary"
+                  value={summary}
+                  onChange={(event) => setSummary(event.target.value)}
+                  rows={4}
+                  placeholder="留空时前台列表会从正文自动提取摘要"
+                />
               </section>
             </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+        <SheetContent
+          side="right"
+          showCloseButton={false}
+          className="gap-0 p-0 data-[side=right]:w-[min(30rem,94vw)] data-[side=right]:sm:max-w-xl"
+        >
+          <SheetHeader className="border-b border-border px-4 py-3.5 pr-12">
+            <SheetTitle>历史版本</SheetTitle>
+            <SheetDescription>
+              修改已发布文章或恢复旧版本时会自动留下快照，每篇文章最多保留 20 个版本。
+            </SheetDescription>
+          </SheetHeader>
+          <SheetClose
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="关闭历史版本"
+                className="absolute top-2.5 right-3"
+              />
+            }
+          >
+            <XIcon />
+          </SheetClose>
+          <div className="flex-1 overflow-y-auto p-4">
+            {revisionsQuery.isPending ? (
+              <div className="flex flex-col gap-2">
+                {Array.from({ length: 4 }).map((_, index) => (
+                  <Skeleton key={index} className="h-20 rounded-xl" />
+                ))}
+              </div>
+            ) : revisionsQuery.isError ? (
+              <Alert variant="destructive">
+                <AlertTitle>历史版本加载失败</AlertTitle>
+                <AlertDescription>
+                  {(revisionsQuery.error as Error).message}
+                </AlertDescription>
+              </Alert>
+            ) : (revisionsQuery.data?.items ?? []).length === 0 ? (
+              <Empty className="border-0 py-10">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <HistoryIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>还没有历史版本</EmptyTitle>
+                  <EmptyDescription>
+                    保存对已发布文章的修改后，这里会出现可恢复的旧版本。
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {(revisionsQuery.data?.items ?? []).map((revision) => {
+                  const expanded = expandedRevisionId === revision.id;
+                  return (
+                    <article
+                      key={revision.id}
+                      className="admin-glass-card rounded-xl p-3.5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium">{revision.title}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {formatDateTime(revision.created_at)}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              setExpandedRevisionId((current) =>
+                                current === revision.id ? null : revision.id
+                              )
+                            }
+                          >
+                            {expanded ? "收起" : "查看"}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setRestoring(revision)}
+                          >
+                            恢复
+                          </Button>
+                        </div>
+                      </div>
+                      {revision.summary ? (
+                        <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">
+                          {revision.summary}
+                        </p>
+                      ) : null}
+                      {expanded ? (
+                        <pre className="mt-3 max-h-64 overflow-auto rounded-lg bg-muted p-3 text-xs leading-relaxed whitespace-pre-wrap">
+                          {revision.content}
+                        </pre>
+                      ) : null}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </SheetContent>
       </Sheet>
@@ -1033,6 +1445,16 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
           setCoverId(media.id);
           setCoverUrl(media.url);
         }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(restoring)}
+        onOpenChange={(open) => !open && setRestoring(null)}
+        title="恢复历史版本"
+        description={`将文章内容恢复为 ${restoring ? formatDateTime(restoring.created_at) : ""} 的版本吗？当前内容会先自动另存为一个历史版本。`}
+        confirmLabel="恢复此版本"
+        pending={restoreRevision.isPending}
+        onConfirm={() => void handleRestoreRevision()}
       />
     </>
   );

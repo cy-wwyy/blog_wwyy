@@ -7,9 +7,11 @@ import { ensureOk } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 
 export type SiteConfigPublic = components["schemas"]["SiteConfigPublic"];
+export type AdminSettingsPublic = components["schemas"]["AdminSettingsPublic"];
 export type SiteConfig = components["schemas"]["SiteConfig"];
 export type SocialLinks = components["schemas"]["SocialLinks"];
 export type AppearanceSettings = components["schemas"]["AppearanceSettings"];
+export type NotificationSettings = components["schemas"]["NotificationSettings"];
 export type UserPublic = components["schemas"]["UserPublic"];
 
 export const settingsKeys = {

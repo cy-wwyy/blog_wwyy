@@ -4,19 +4,16 @@
 
 import {
   ArchiveIcon,
-  BookMarkedIcon,
   ChevronDownIcon,
   FootprintsIcon,
   Grid2x2Icon,
   HomeIcon,
   ImagesIcon,
   InfoIcon,
-  LinkIcon,
   MenuIcon,
   SearchIcon,
   UserRoundIcon,
   XIcon,
-  ZapIcon,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -62,19 +59,12 @@ const NAV_ITEMS: NavItem[] = [
     icon: ArchiveIcon,
     isActive: (p) => p.startsWith("/archives"),
   },
-  { href: "/memos", label: "闪念", icon: ZapIcon, isActive: (p) => p.startsWith("/memos") },
-  {
-    href: "/shelf",
-    label: "书影",
-    icon: BookMarkedIcon,
-    isActive: (p) => p.startsWith("/shelf"),
-  },
-  { href: "/links", label: "友链", icon: LinkIcon, isActive: (p) => p.startsWith("/links") },
   {
     href: "/about",
     label: "关于",
     icon: InfoIcon,
-    isActive: (p) => p.startsWith("/about"),
+    isActive: (p) =>
+      p.startsWith("/about") || p.startsWith("/memos") || p.startsWith("/guestbook"),
     sub: "about",
   },
   {
@@ -88,9 +78,8 @@ const NAV_ITEMS: NavItem[] = [
 
 const ABOUT_LINKS = [
   { href: "/about", label: "关于我" },
-  { href: "/about#关于博客", label: "关于博客" },
-  { href: "/about#正在做的事", label: "正在做的事" },
-  { href: "/about#订阅本站", label: "订阅本站" },
+  { href: "/memos", label: "闪念" },
+  { href: "/guestbook", label: "留言板" },
 ];
 
 function buildCategoryTree(categories: CategoryWithCount[]): CategoryNode[] {
@@ -120,7 +109,13 @@ function activeCategorySlug(pathname: string): string | null {
 }
 
 function isSubRoute(pathname: string, sub: SubKey) {
-  if (sub === "about") return pathname.startsWith("/about");
+  if (sub === "about") {
+    return (
+      pathname.startsWith("/about") ||
+      pathname.startsWith("/memos") ||
+      pathname.startsWith("/guestbook")
+    );
+  }
   return pathname === "/categories" || pathname.startsWith("/category/");
 }
 
@@ -360,6 +355,31 @@ export function HarmonyNav({
                                 onClick={closeMobile}
                               >
                                 GitHub
+                              </a>
+                            ) : null}
+                            {site.social.x_url ? (
+                              <a
+                                href={site.social.x_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={closeMobile}
+                              >
+                                X
+                              </a>
+                            ) : null}
+                            {site.social.bilibili_url ? (
+                              <a
+                                href={site.social.bilibili_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={closeMobile}
+                              >
+                                哔哩哔哩
+                              </a>
+                            ) : null}
+                            {site.social.email ? (
+                              <a href={`mailto:${site.social.email}`} onClick={closeMobile}>
+                                邮箱
                               </a>
                             ) : null}
                           </>
