@@ -122,9 +122,11 @@ function isSubRoute(pathname: string, sub: SubKey) {
 export function HarmonyNav({
   site,
   categories,
+  authenticated,
 }: {
   site: SiteConfigPublic;
   categories: CategoryWithCount[];
+  authenticated: boolean;
 }) {
   const pathname = usePathname();
   const categoryTree = buildCategoryTree(categories);
@@ -269,7 +271,12 @@ export function HarmonyNav({
 
           <div className="hm-topbar__actions">
             <ThemeToggle defaultMode="light" className="hm-icon-btn" />
-            <Link href="/login" className="hm-icon-btn" aria-label="登录" title="登录">
+            <Link
+              href={authenticated ? "/admin" : "/login"}
+              className="hm-icon-btn"
+              aria-label={authenticated ? "进入后台" : "登录"}
+              title={authenticated ? "进入后台" : "登录"}
+            >
               <KeyRoundIcon aria-hidden="true" />
             </Link>
           </div>

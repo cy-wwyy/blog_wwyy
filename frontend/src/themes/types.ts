@@ -30,6 +30,7 @@ export interface ThemeShellProps {
   tagCount: number;
   categories: CategoryWithCount[];
   randomPost: PostBrief | null;
+  authenticated: boolean;
   children: ReactNode;
 }
 

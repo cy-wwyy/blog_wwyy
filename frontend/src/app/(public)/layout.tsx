@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 
 import { ClawdCrab } from "@/components/public/clawd-crab";
+import { getOptionalCurrentUser } from "@/lib/auth-server";
 import { getCategories, getRandomPost, getSiteConfig, getTags } from "@/lib/public-api";
 import { resolveTheme } from "@/themes/registry";
 
@@ -83,11 +84,12 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
 
 async function PublicChrome({ children }: { children: ReactNode }) {
   await connection();
-  const [site, categories, tags, random] = await Promise.all([
+  const [site, categories, tags, random, currentUser] = await Promise.all([
     getSiteConfig(),
     getCategories(),
     getTags(),
     getRandomPost().catch(() => ({ post: null })),
+    getOptionalCurrentUser(),
   ]);
   const theme = resolveTheme(site.appearance.theme);
   const Shell = theme.Shell;
@@ -118,6 +120,7 @@ async function PublicChrome({ children }: { children: ReactNode }) {
         tagCount={tags.length}
         categories={categories}
         randomPost={random.post ?? null}
+        authenticated={currentUser !== null}
       >
         {children}
       </Shell>

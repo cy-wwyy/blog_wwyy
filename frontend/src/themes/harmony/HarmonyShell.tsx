@@ -8,13 +8,14 @@ import { HarmonyNav } from "./HarmonyNav";
 export function HarmonyShell({
   site,
   categories,
+  authenticated,
   children,
 }: ThemeShellProps) {
   const year = new Date().getFullYear();
   const days = runningDays(site.site.site_started_at);
   return (
     <div className="theme-harmony">
-      <HarmonyNav site={site} categories={categories} />
+      <HarmonyNav site={site} categories={categories} authenticated={authenticated} />
       <div className="hm-shell-main">
         <div className="hm-header-spacer" />
         <main className="hm-container">{children}</main>
