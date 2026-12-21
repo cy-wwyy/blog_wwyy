@@ -1,0 +1,8 @@
+services:
+  proxy:
+    command: caddy run --config /etc/caddy/Caddyfile.prod --adapter caddyfile
+    ports:
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile.prod:/etc/caddy/Caddyfile.prod:ro
