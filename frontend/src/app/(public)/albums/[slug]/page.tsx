@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { ALBUM_PHOTOS_PAGE_SIZE } from "@/lib/albums";
 import {
   getAlbum,
+  getAlbumPhotos,
   getSiteConfig,
   PublicApiError,
   type AlbumDetailPublic,
@@ -19,7 +21,9 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   try {
-    const data = await getAlbum(decodeURIComponent(slug));
+    const data = await getAlbum(decodeURIComponent(slug), {
+      includePhotos: false,
+    });
     return {
       title: data.title,
       description: data.description ?? `相册「${data.title}」`,
@@ -37,13 +41,17 @@ export default async function AlbumDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  const decodedSlug = decodeURIComponent(slug);
   let site: SiteConfigPublic;
   let data: AlbumDetailPublic;
   try {
-    [site, data] = await Promise.all([
+    const [siteConfig, album, firstPage] = await Promise.all([
       getSiteConfig(),
-      getAlbum(decodeURIComponent(slug)),
+      getAlbum(decodedSlug, { includePhotos: false }),
+      getAlbumPhotos(decodedSlug, 1, ALBUM_PHOTOS_PAGE_SIZE),
     ]);
+    site = siteConfig;
+    data = { ...album, photos: firstPage.items };
   } catch (error) {
     if (error instanceof PublicApiError && error.status === 404) notFound();
     throw error;

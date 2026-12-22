@@ -511,11 +511,18 @@ def test_media_upload_serve_and_delete(client: TestClient, db_session: Session) 
     assert media["width"] == 4 and media["height"] == 3
     assert media["mime_type"] == "image/png"
     assert media["url"] == f"/api/v1/media/files/{media['url'].rsplit('/', 1)[-1]}"
+    assert (
+        media["thumbnail_url"]
+        == f"/api/v1/media/thumbnails/{media['url'].rsplit('/', 1)[-1]}"
+    )
 
     client.cookies.clear()
     served = client.get(media["url"])
     assert served.status_code == 200
     assert served.content == png_bytes
+    thumbnail = client.get(media["thumbnail_url"])
+    assert thumbnail.status_code == 200
+    assert thumbnail.headers["content-type"] == "image/webp"
 
     _login(client)
     bad = client.post(
@@ -534,6 +541,7 @@ def test_media_upload_serve_and_delete(client: TestClient, db_session: Session) 
     detail = client.get("/api/v1/posts/" + post["id"]).json()
     assert detail["cover_url"] is None
     assert client.get(media["url"]).status_code == 404
+    assert client.get(media["thumbnail_url"]).status_code == 404
 
 
 def test_profile_password_and_overview(client: TestClient, db_session: Session) -> None:

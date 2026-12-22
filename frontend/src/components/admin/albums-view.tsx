@@ -15,7 +15,7 @@ import {
   UploadIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminPager, MediaPickerDialog } from "@/components/admin/media-picker-dialog";
@@ -86,7 +86,9 @@ function AlbumFormDialog({
     album?.cover_media_id ?? null
   );
   const [coverUrl, setCoverUrl] = useState<string | null>(
-    album?.cover_media_id ? (album.cover_url ?? null) : null
+    album?.cover_media_id
+      ? (album.cover_thumbnail_url ?? album.cover_url ?? null)
+      : null
   );
   const [coverPickerOpen, setCoverPickerOpen] = useState(false);
 
@@ -231,7 +233,7 @@ function AlbumFormDialog({
         title="选择封面"
         onSelect={(media) => {
           setCoverId(media.id);
-          setCoverUrl(media.url);
+          setCoverUrl(media.thumbnail_url ?? media.url);
         }}
         selectedId={coverId}
       />
@@ -318,7 +320,7 @@ export function AdminAlbumsView() {
               >
                 {album.cover_url ? (
                   <img
-                    src={album.cover_url}
+                    src={album.cover_thumbnail_url ?? album.cover_url}
                     alt={album.title}
                     loading="lazy"
                     className="absolute inset-0 size-full object-cover"
@@ -607,7 +609,7 @@ function AlbumPhotoPickerDialog({
                   title={already ? `${media.original_name}（已在相册中）` : media.original_name}
                 >
                   <img
-                    src={media.url}
+                    src={media.thumbnail_url ?? media.url}
                     alt={media.original_name}
                     className="absolute inset-0 size-full object-cover"
                     loading="lazy"
@@ -701,7 +703,7 @@ function AlbumPhotoCard({
           aria-label={`查看大图 ${photo.original_name}`}
         >
           <img
-            src={photo.url}
+            src={photo.thumbnail_url ?? photo.url}
             alt={photo.caption ?? photo.original_name}
             loading="lazy"
             className="size-full object-cover"
@@ -792,9 +794,32 @@ export function AdminAlbumDetailView({ albumId }: { albumId: string }) {
   const [previewPhoto, setPreviewPhoto] = useState<AlbumPhotoAdmin | null>(null);
   const [removing, setRemoving] = useState<AlbumPhotoAdmin | null>(null);
 
+  const [visibleCount, setVisibleCount] = useState(24);
+  const gridSentinelRef = useRef<HTMLDivElement | null>(null);
+
   const album = albumQuery.data;
   const photos = album?.photos ?? [];
+  const visiblePhotos = photos.slice(0, visibleCount);
+  const hasHiddenPhotos = visibleCount < photos.length;
   const existingMediaIds = new Set(photos.map((photo) => photo.media_id));
+
+  useEffect(() => {
+    if (!hasHiddenPhotos) return;
+    const node = gridSentinelRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleCount((current) =>
+            Math.min(photos.length, current + 24)
+          );
+        }
+      },
+      { rootMargin: "400px 0px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasHiddenPhotos, photos.length, visibleCount]);
 
   async function handleAddPhotos(mediaIds: string[]) {
     try {
@@ -896,7 +921,7 @@ export function AdminAlbumDetailView({ albumId }: { albumId: string }) {
             <div className="relative h-28 w-full shrink-0 overflow-hidden rounded-xl bg-muted sm:w-44">
               {album.cover_url ? (
                 <img
-                  src={album.cover_url}
+                  src={album.cover_thumbnail_url ?? album.cover_url}
                   alt={album.title}
                   className="size-full object-cover"
                 />
@@ -952,25 +977,41 @@ export function AdminAlbumDetailView({ albumId }: { albumId: string }) {
               </Empty>
             </section>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {photos.map((photo, index) => (
-                <AlbumPhotoCard
-                  key={photo.id}
-                  photo={photo}
-                  index={index}
-                  total={photos.length}
-                  isCover={album.cover_media_id === photo.media_id}
-                  reorderPending={reorderPhotos.isPending}
-                  coverPending={updateAlbum.isPending}
-                  onMove={(from, delta) => void handleMove(from, delta)}
-                  onSetCover={(item) => void handleSetCover(item)}
-                  onRemove={(item) => setRemoving(item)}
-                  onPreview={(item) => setPreviewPhoto(item)}
-                  onSaveCaption={(item, caption) => handleSaveCaption(item, caption)}
-
-                />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {visiblePhotos.map((photo, index) => (
+                  <AlbumPhotoCard
+                    key={photo.id}
+                    photo={photo}
+                    index={index}
+                    total={photos.length}
+                    isCover={album.cover_media_id === photo.media_id}
+                    reorderPending={reorderPhotos.isPending}
+                    coverPending={updateAlbum.isPending}
+                    onMove={(from, delta) => void handleMove(from, delta)}
+                    onSetCover={(item) => void handleSetCover(item)}
+                    onRemove={(item) => setRemoving(item)}
+                    onPreview={(item) => setPreviewPhoto(item)}
+                    onSaveCaption={(item, caption) => handleSaveCaption(item, caption)}
+                  />
+                ))}
+              </div>
+              {hasHiddenPhotos ? (
+                <div ref={gridSentinelRef} className="flex justify-center py-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setVisibleCount((current) =>
+                        Math.min(photos.length, current + 24)
+                      )
+                    }
+                  >
+                    加载更多（剩余 {photos.length - visibleCount} 张）
+                  </Button>
+                </div>
+              ) : null}
+            </>
           )}
         </>
       ) : null}

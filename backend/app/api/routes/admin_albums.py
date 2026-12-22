@@ -9,7 +9,7 @@ from sqlalchemy import func
 from sqlmodel import Session, col, select
 
 from app.api.deps import CurrentUser, SessionDep
-from app.core.media import media_url
+from app.core.media import media_thumbnail_url, media_url
 from app.core.slugs import normalize_slug, slug_exists, unique_slug
 from app.models import (
     Album,
@@ -44,6 +44,7 @@ def _to_photo_admin(photo: AlbumPhoto, media: Media) -> AlbumPhotoAdminRead:
         album_id=photo.album_id,
         media_id=photo.media_id,
         url=media_url(media.storage_key) or "",
+        thumbnail_url=media_thumbnail_url(media.storage_key),
         original_name=media.original_name,
         width=media.width,
         height=media.height,
@@ -63,26 +64,33 @@ def _album_photos(session: Session, album_id: uuid.UUID) -> list[AlbumPhotoAdmin
     return [_to_photo_admin(photo, media) for photo, media in rows]
 
 
-def _album_cover_url(
+def _album_cover_urls(
     session: Session, album: Album, photos: list[AlbumPhotoAdminRead]
-) -> str | None:
+) -> tuple[str | None, str | None]:
     if album.cover_media_id:
         cover = session.get(Media, album.cover_media_id)
         if cover is not None:
-            return media_url(cover.storage_key)
-    return photos[0].url if photos else None
+            return (
+                media_url(cover.storage_key),
+                media_thumbnail_url(cover.storage_key),
+            )
+    if photos:
+        return photos[0].url, photos[0].thumbnail_url
+    return None, None
 
 
 def _to_album_admin(
     session: Session, album: Album, photos: list[AlbumPhotoAdminRead] | None = None
 ) -> AlbumAdminRead:
     items = _album_photos(session, album.id) if photos is None else photos
+    cover_url, cover_thumbnail_url = _album_cover_urls(session, album, items)
     return AlbumAdminRead(
         id=album.id,
         title=album.title,
         slug=album.slug,
         description=album.description,
-        cover_url=_album_cover_url(session, album, items),
+        cover_url=cover_url,
+        cover_thumbnail_url=cover_thumbnail_url,
         photo_count=len(items),
         cover_media_id=album.cover_media_id,
         created_at=album.created_at,

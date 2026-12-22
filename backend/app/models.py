@@ -183,9 +183,18 @@ class PostBrief(SQLModel):
 class AlbumPhotoPublic(SQLModel):
     id: uuid.UUID
     url: str
+    thumbnail_url: str | None = None
     width: int | None = None
     height: int | None = None
     caption: str | None = None
+
+
+class AlbumPhotoListResponse(SQLModel):
+    items: list[AlbumPhotoPublic]
+    total: int
+    page: int
+    page_size: int
+    pages: int
 
 
 class AlbumPublic(SQLModel):
@@ -194,6 +203,7 @@ class AlbumPublic(SQLModel):
     slug: str
     description: str | None = None
     cover_url: str | None = None
+    cover_thumbnail_url: str | None = None
     photo_count: int = 0
     created_at: datetime
 
@@ -746,6 +756,7 @@ class PostPreviewResponse(SQLModel):
 class MediaPublic(SQLModel):
     id: uuid.UUID
     url: str
+    thumbnail_url: str = ""
     original_name: str
     mime_type: str
     size_bytes: int

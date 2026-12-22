@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
 from app.core.markdown import make_excerpt, reading_minutes
+from app.core.media import media_thumbnail_url as build_thumbnail_url
 from app.core.media import media_url as build_media_url
 from app.core.security import hash_session_token, preview_token, verify_password
 from app.core.time import normalize_utc
@@ -664,17 +665,29 @@ def _album_photo_order() -> tuple:
     )
 
 
-def build_album_photos(session: Session, album_id: uuid.UUID) -> list[AlbumPhotoPublic]:
-    rows = session.exec(
+def build_album_photos(
+    session: Session,
+    album_id: uuid.UUID,
+    *,
+    offset: int | None = None,
+    limit: int | None = None,
+) -> list[AlbumPhotoPublic]:
+    statement = (
         select(AlbumPhoto, Media)
         .join(Media, col(AlbumPhoto.media_id) == col(Media.id))
         .where(col(AlbumPhoto.album_id) == album_id)
         .order_by(*_album_photo_order())
-    ).all()
+    )
+    if offset is not None:
+        statement = statement.offset(offset)
+    if limit is not None:
+        statement = statement.limit(limit)
+    rows = session.exec(statement).all()
     return [
         AlbumPhotoPublic(
             id=photo.id,
             url=build_media_url(media.storage_key) or "",
+            thumbnail_url=build_thumbnail_url(media.storage_key),
             width=media.width,
             height=media.height,
             caption=photo.caption,
@@ -683,16 +696,18 @@ def build_album_photos(session: Session, album_id: uuid.UUID) -> list[AlbumPhoto
     ]
 
 
-def album_cover_url(session: Session, album: Album) -> str | None:
+def album_cover_urls(session: Session, album: Album) -> tuple[str | None, str | None]:
+    cover: Media | None = None
     if album.cover_media_id:
         cover = session.get(Media, album.cover_media_id)
-        if cover is not None:
-            return build_media_url(cover.storage_key)
-    first = session.exec(
-        select(Media)
-        .join(AlbumPhoto, col(AlbumPhoto.media_id) == col(Media.id))
-        .where(col(AlbumPhoto.album_id) == album.id)
-        .order_by(*_album_photo_order())
-        .limit(1)
-    ).first()
-    return build_media_url(first.storage_key) if first else None
+    if cover is None:
+        cover = session.exec(
+            select(Media)
+            .join(AlbumPhoto, col(AlbumPhoto.media_id) == col(Media.id))
+            .where(col(AlbumPhoto.album_id) == album.id)
+            .order_by(*_album_photo_order())
+            .limit(1)
+        ).first()
+    if cover is None:
+        return None, None
+    return build_media_url(cover.storage_key), build_thumbnail_url(cover.storage_key)

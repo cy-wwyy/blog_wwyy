@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from pathlib import Path
 from typing import Annotated, Literal
@@ -14,10 +15,13 @@ from app.api.deps import CurrentUser, SessionDep
 from app.core.config import settings
 from app.core.media import (
     delete_media_file,
+    ensure_thumbnail,
     inspect_image,
     media_path,
+    media_thumbnail_url,
     media_url,
     save_media_file,
+    thumbnail_path,
 )
 from app.models import (
     Album,
@@ -35,12 +39,21 @@ from app.models import (
 )
 
 router = APIRouter(prefix="/media", tags=["media"])
+logger = logging.getLogger(__name__)
+
+_MEDIA_TYPES = {
+    ".jpg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+}
 
 
 def to_media_public(media: Media, *, is_used: bool = True) -> MediaPublic:
     return MediaPublic(
         id=media.id,
         url=media_url(media.storage_key) or "",
+        thumbnail_url=media_thumbnail_url(media.storage_key) or "",
         original_name=media.original_name,
         mime_type=media.mime_type,
         size_bytes=media.size_bytes,
@@ -99,17 +112,39 @@ def get_media_file(storage_key: str) -> FileResponse:
         raise HTTPException(status_code=404, detail="File not found") from exc
     if not path.exists():
         raise HTTPException(status_code=404, detail="File not found")
-    media_type = {
-        ".jpg": "image/jpeg",
-        ".png": "image/png",
-        ".webp": "image/webp",
-        ".gif": "image/gif",
-    }.get(path.suffix.lower(), "application/octet-stream")
+    media_type = _MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream")
     return FileResponse(
         path,
         media_type=media_type,
         headers={"Cache-Control": "public, max-age=31536000, immutable"},
     )
+
+
+@router.get("/thumbnails/{storage_key}")
+def get_media_thumbnail(storage_key: str) -> FileResponse:
+    try:
+        original_path = media_path(storage_key)
+        thumb_path = thumbnail_path(storage_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="File not found") from exc
+    if not original_path.exists():
+        raise HTTPException(status_code=404, detail="File not found")
+    headers = {"Cache-Control": "public, max-age=31536000, immutable"}
+    if not thumb_path.exists():
+        try:
+            thumb_path = ensure_thumbnail(storage_key)
+        except Exception:
+            logger.warning(
+                "Failed to create thumbnail for %s", storage_key, exc_info=True
+            )
+            return FileResponse(
+                original_path,
+                media_type=_MEDIA_TYPES.get(
+                    original_path.suffix.lower(), "application/octet-stream"
+                ),
+                headers=headers,
+            )
+    return FileResponse(thumb_path, media_type="image/webp", headers=headers)
 
 
 @router.get("")

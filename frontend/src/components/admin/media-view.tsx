@@ -243,7 +243,7 @@ export function AdminMediaView() {
                   aria-label={`预览 ${media.original_name}`}
                 >
                   <img
-                    src={media.url}
+                    src={media.thumbnail_url ?? media.url}
                     alt={media.original_name}
                     loading="lazy"
                     className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"

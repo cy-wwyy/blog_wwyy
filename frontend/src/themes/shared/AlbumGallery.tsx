@@ -2,13 +2,15 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { components } from "@/lib/api/schema";
+import { ALBUM_PHOTOS_PAGE_SIZE } from "@/lib/albums";
 
 import { useLightboxA11y } from "./use-lightbox-a11y";
 
 type AlbumPhotoPublic = components["schemas"]["AlbumPhotoPublic"];
+type AlbumPhotoListResponse = components["schemas"]["AlbumPhotoListResponse"];
 
 const ZOOM_SCALE = 2;
 const DRAG_THRESHOLD = 3;
@@ -65,10 +67,21 @@ interface ZoomState {
 export function AlbumGallery({
   photos,
   title,
+  slug,
+  total,
 }: {
   photos: AlbumPhotoPublic[];
   title?: string;
+  slug?: string;
+  total?: number;
 }) {
+  const [items, setItems] = useState<AlbumPhotoPublic[]>(photos);
+  const [totalCount, setTotalCount] = useState(total ?? photos.length);
+  const [hasMore, setHasMore] = useState(
+    Boolean(slug) && photos.length < (total ?? photos.length)
+  );
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [index, setIndex] = useState<number | null>(null);
   const [zoom, setZoom] = useState<ZoomState | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -77,59 +90,146 @@ export function AlbumGallery({
   const dragRef = useRef<DragState | null>(null);
   const movedRef = useRef(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const itemsRef = useRef<AlbumPhotoPublic[]>(photos);
+  const nextPageRef = useRef(2);
+  const inFlightRef = useRef<Promise<AlbumPhotoPublic[]> | null>(null);
+  const exhaustedRef = useRef(
+    !slug || photos.length >= (total ?? photos.length)
+  );
   const open = index !== null;
-  const count = photos.length;
-  const active = index !== null ? photos[index] : null;
+  const count = items.length;
+  const active = index !== null ? (items[index] ?? null) : null;
 
   useLightboxA11y(open, dialogRef);
+
+  const loadMore = useCallback(async (): Promise<AlbumPhotoPublic[]> => {
+    if (inFlightRef.current) return inFlightRef.current;
+    if (!slug || exhaustedRef.current) return [];
+    const targetPage = nextPageRef.current;
+    const request = (async () => {
+      setLoadingMore(true);
+      setLoadError(null);
+      try {
+        const response = await fetch(
+          `/api/v1/public/albums/${encodeURIComponent(slug)}/photos?page=${targetPage}&page_size=${ALBUM_PHOTOS_PAGE_SIZE}`
+        );
+        if (!response.ok) {
+          throw new Error(`加载失败（${response.status}）`);
+        }
+        const data = (await response.json()) as AlbumPhotoListResponse;
+        nextPageRef.current = targetPage + 1;
+        setTotalCount(data.total);
+        if (targetPage >= data.pages || data.items.length === 0) {
+          exhaustedRef.current = true;
+          setHasMore(false);
+        }
+        const seen = new Set(itemsRef.current.map((photo) => photo.id));
+        const appended = data.items.filter((photo) => !seen.has(photo.id));
+        if (appended.length > 0) {
+          const next = [...itemsRef.current, ...appended];
+          itemsRef.current = next;
+          setItems(next);
+        }
+        return appended;
+      } catch (error) {
+        setLoadError((error as Error).message || "加载更多照片失败");
+        return [];
+      } finally {
+        setLoadingMore(false);
+      }
+    })();
+    inFlightRef.current = request;
+    try {
+      return await request;
+    } finally {
+      if (inFlightRef.current === request) inFlightRef.current = null;
+    }
+  }, [slug]);
+
+  const resetZoom = useCallback(() => {
+    dragRef.current = null;
+    movedRef.current = false;
+    setDragging(false);
+    setZoom(null);
+  }, []);
+
+  const stepPrev = useCallback(() => {
+    resetZoom();
+    setIndex((current) => {
+      if (current === null) return current;
+      const totalItems = itemsRef.current.length;
+      return (current - 1 + totalItems) % totalItems;
+    });
+  }, [resetZoom]);
+
+  const stepNext = useCallback(async () => {
+    if (index === null) return;
+    resetZoom();
+    if (index >= itemsRef.current.length - 1) {
+      if (!exhaustedRef.current) {
+        const added = await loadMore();
+        if (added.length > 0) {
+          setIndex(index + 1);
+          return;
+        }
+        if (!exhaustedRef.current) return;
+      }
+      if (itemsRef.current.length <= 1) return;
+      setIndex(0);
+      return;
+    }
+    setIndex(index + 1);
+  }, [index, loadMore, resetZoom]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setZoom(null);
-        setDragging(false);
-        dragRef.current = null;
+        resetZoom();
         setIndex(null);
       } else if (event.key === "ArrowLeft") {
-        setZoom(null);
-        setDragging(false);
-        dragRef.current = null;
-        setIndex((current) =>
-          current === null ? current : (current - 1 + count) % count
-        );
+        stepPrev();
       } else if (event.key === "ArrowRight") {
-        setZoom(null);
-        setDragging(false);
-        dragRef.current = null;
-        setIndex((current) => (current === null ? current : (current + 1) % count));
+        void stepNext();
       }
     };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, count]);
+  }, [open, resetZoom, stepNext, stepPrev]);
+
+  useEffect(() => {
+    if (!hasMore || loadError) return;
+    const node = sentinelRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          void loadMore();
+        }
+      },
+      { rootMargin: "600px 0px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, loadError, loadMore, items.length]);
+
+  useEffect(() => {
+    if (!open || index === null || !hasMore || loadError) return;
+    if (index < items.length - 3) return;
+    const timer = window.setTimeout(() => {
+      void loadMore();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [open, index, items.length, hasMore, loadError, loadMore]);
 
   if (count === 0) return null;
-
-  function resetZoom() {
-    dragRef.current = null;
-    movedRef.current = false;
-    setDragging(false);
-    setZoom(null);
-  }
 
   function closeLightbox() {
     resetZoom();
     setIndex(null);
-  }
-
-  function step(delta: number) {
-    resetZoom();
-    setIndex((current) =>
-      current === null ? current : (current + delta + count) % count
-    );
   }
 
   function clampPan(tx: number, ty: number, scale: number) {
@@ -227,7 +327,7 @@ export function AlbumGallery({
   return (
     <>
       <div className="album-gallery">
-        {photos.map((photo, photoIndex) => (
+        {items.map((photo, photoIndex) => (
           <figure key={photo.id} className="album-photo">
             <button
               type="button"
@@ -243,7 +343,7 @@ export function AlbumGallery({
               }
             >
               <img
-                src={photo.url}
+                src={photo.thumbnail_url ?? photo.url}
                 alt={photo.caption ?? ""}
                 width={photo.width ?? undefined}
                 height={photo.height ?? undefined}
@@ -257,6 +357,23 @@ export function AlbumGallery({
           </figure>
         ))}
       </div>
+
+      {hasMore && !loadError ? (
+        <div ref={sentinelRef} className="album-gallery__sentinel" aria-hidden="true" />
+      ) : null}
+      {loadingMore ? (
+        <p className="album-gallery__status" role="status">
+          正在加载更多照片…
+        </p>
+      ) : null}
+      {loadError ? (
+        <p className="album-gallery__status album-gallery__status--error" role="status">
+          加载更多照片失败：{loadError}
+          <button type="button" onClick={() => void loadMore()}>
+            重试
+          </button>
+        </p>
+      ) : null}
 
       {active ? (
         <div
@@ -279,14 +396,14 @@ export function AlbumGallery({
           >
             <CloseIcon />
           </button>
-          {count > 1 ? (
+          {totalCount > 1 ? (
             <button
               type="button"
               className="album-lightbox__nav album-lightbox__nav--prev"
               aria-label="上一张"
               onClick={(event) => {
                 event.stopPropagation();
-                step(-1);
+                stepPrev();
               }}
             >
               <ChevronIcon direction="left" />
@@ -325,19 +442,19 @@ export function AlbumGallery({
           {active.caption ? (
             <div className="album-lightbox__caption">{active.caption}</div>
           ) : null}
-          {count > 1 ? (
+          {totalCount > 1 ? (
             <span className="album-lightbox__counter">
-              {(index ?? 0) + 1} / {count}
+              {(index ?? 0) + 1} / {totalCount}
             </span>
           ) : null}
-          {count > 1 ? (
+          {totalCount > 1 ? (
             <button
               type="button"
               className="album-lightbox__nav album-lightbox__nav--next"
               aria-label="下一张"
               onClick={(event) => {
                 event.stopPropagation();
-                step(1);
+                void stepNext();
               }}
             >
               <ChevronIcon direction="right" />

@@ -25,6 +25,7 @@ from app.models import (
     Album,
     AlbumDetailPublic,
     AlbumPhoto,
+    AlbumPhotoListResponse,
     AlbumPublic,
     ArchiveMonth,
     ArchiveYear,
@@ -730,15 +731,32 @@ def search_posts(
     )
 
 
-def _album_public(album: Album, *, photo_count: int, cover_url: str | None) -> AlbumPublic:
+def _album_public(
+    album: Album,
+    *,
+    photo_count: int,
+    cover_url: str | None,
+    cover_thumbnail_url: str | None,
+) -> AlbumPublic:
     return AlbumPublic(
         id=album.id,
         title=album.title,
         slug=album.slug,
         description=album.description,
         cover_url=cover_url,
+        cover_thumbnail_url=cover_thumbnail_url,
         photo_count=photo_count,
         created_at=album.created_at,
+    )
+
+
+def _album_photo_count(session: Session, album_id: uuid.UUID) -> int:
+    return int(
+        session.exec(
+            select(func.count())
+            .select_from(AlbumPhoto)
+            .where(col(AlbumPhoto.album_id) == album_id)
+        ).one()
     )
 
 
@@ -753,30 +771,68 @@ def list_public_albums(session: SessionDep) -> list[AlbumPublic]:
         select(col(AlbumPhoto.album_id), func.count()).group_by(col(AlbumPhoto.album_id))
     ).all()
     counts = {album_id: int(count) for album_id, count in counts_rows}
-    return [
-        _album_public(
-            album,
-            photo_count=counts.get(album.id, 0),
-            cover_url=crud.album_cover_url(session, album),
+    result: list[AlbumPublic] = []
+    for album in albums:
+        cover_url, cover_thumbnail_url = crud.album_cover_urls(session, album)
+        result.append(
+            _album_public(
+                album,
+                photo_count=counts.get(album.id, 0),
+                cover_url=cover_url,
+                cover_thumbnail_url=cover_thumbnail_url,
+            )
         )
-        for album in albums
-    ]
+    return result
 
 
 @router.get("/albums/{slug}")
-def get_public_album(slug: str, session: SessionDep) -> AlbumDetailPublic:
+def get_public_album(
+    slug: str, session: SessionDep, include_photos: bool = True
+) -> AlbumDetailPublic:
     album = session.exec(select(Album).where(col(Album.slug) == slug)).first()
     if album is None:
         raise HTTPException(status_code=404, detail="Album not found")
-    photos = crud.build_album_photos(session, album.id)
+    photos = (
+        crud.build_album_photos(session, album.id)
+        if include_photos
+        else []
+    )
+    cover_url, cover_thumbnail_url = crud.album_cover_urls(session, album)
     return AlbumDetailPublic(
         **_album_public(
             album,
-            photo_count=len(photos),
-            cover_url=crud.album_cover_url(session, album),
+            photo_count=_album_photo_count(session, album.id),
+            cover_url=cover_url,
+            cover_thumbnail_url=cover_thumbnail_url,
         ).model_dump(),
         updated_at=album.updated_at,
         photos=photos,
+    )
+
+
+@router.get("/albums/{slug}/photos")
+def list_public_album_photos(
+    slug: str,
+    session: SessionDep,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 24,
+) -> AlbumPhotoListResponse:
+    album = session.exec(select(Album).where(col(Album.slug) == slug)).first()
+    if album is None:
+        raise HTTPException(status_code=404, detail="Album not found")
+    total = _album_photo_count(session, album.id)
+    items = crud.build_album_photos(
+        session,
+        album.id,
+        offset=(page - 1) * page_size,
+        limit=page_size,
+    )
+    return AlbumPhotoListResponse(
+        items=items,
+        total=total,
+        page=page,
+        page_size=page_size,
+        pages=_pages(total, page_size),
     )
 
 

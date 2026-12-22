@@ -519,14 +519,35 @@ def test_albums_crud_public_and_media_usage(
     assert public_albums[0]["slug"] == "autumn-walk"
     assert public_albums[0]["photo_count"] == 2
     assert public_albums[0]["cover_url"] == third["url"]
+    assert public_albums[0]["cover_thumbnail_url"] == third["thumbnail_url"]
     public_album = client.get("/api/v1/public/albums/autumn-walk").json()
     assert [photo["id"] for photo in public_album["photos"]] == [
         photo_ids[1],
         photo_ids[0],
     ]
     assert public_album["photos"][1]["caption"] == "第一张"
+    assert public_album["photos"][0]["thumbnail_url"].startswith(
+        "/api/v1/media/thumbnails/"
+    )
     assert "original_name" not in public_album["photos"][0]
+    meta_only = client.get(
+        "/api/v1/public/albums/autumn-walk", params={"include_photos": False}
+    ).json()
+    assert meta_only["photos"] == [] and meta_only["photo_count"] == 2
+    first_page = client.get(
+        "/api/v1/public/albums/autumn-walk/photos",
+        params={"page": 1, "page_size": 1},
+    ).json()
+    assert first_page["total"] == 2 and first_page["pages"] == 2
+    assert [photo["id"] for photo in first_page["items"]] == [photo_ids[1]]
+    second_page = client.get(
+        "/api/v1/public/albums/autumn-walk/photos",
+        params={"page": 2, "page_size": 1},
+    ).json()
+    assert [photo["id"] for photo in second_page["items"]] == [photo_ids[0]]
+    assert second_page["items"][0]["caption"] == "第一张"
     assert client.get("/api/v1/public/albums/missing").status_code == 404
+    assert client.get("/api/v1/public/albums/missing/photos").status_code == 404
     assert "/albums/autumn-walk" in client.get("/api/v1/public/sitemap.xml").text
 
     _login(client)

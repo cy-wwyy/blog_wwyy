@@ -548,7 +548,11 @@ export function FlavorAlbums({ data }: AlbumsPageProps) {
             <Link key={album.id} href={`/albums/${album.slug}`} className="album-card">
               <div className="album-card__cover">
                 {album.cover_url ? (
-                  <img src={album.cover_url} alt={album.title} loading="lazy" />
+                  <img
+                    src={album.cover_thumbnail_url ?? album.cover_url}
+                    alt={album.title}
+                    loading="lazy"
+                  />
                 ) : (
                   <span className="album-card__fallback">{album.title.slice(0, 1)}</span>
                 )}
@@ -579,10 +583,16 @@ export function FlavorAlbumDetail({ data }: AlbumDetailPageProps) {
           共 {data.photo_count} 张照片 · {formatDate(data.created_at)}
         </p>
       </div>
-      {data.photos.length === 0 ? (
+      {data.photo_count === 0 ? (
         <div className="empty-state">这个相册里还没有照片。</div>
       ) : (
-        <AlbumGallery photos={data.photos} title={data.title} />
+        <AlbumGallery
+          key={data.slug}
+          photos={data.photos}
+          total={data.photo_count}
+          slug={data.slug}
+          title={data.title}
+        />
       )}
       <div className="album-page__home">
         <Link href="/albums">← 全部相册</Link>

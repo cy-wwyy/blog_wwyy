@@ -617,7 +617,11 @@ export function HarmonyAlbums({ site, data }: AlbumsPageProps) {
               <Link key={album.id} href={`/albums/${album.slug}`} className="hm-album-card">
                 <span className="hm-album-card__cover">
                   {album.cover_url ? (
-                    <img src={album.cover_url} alt={album.title} loading="lazy" />
+                    <img
+                      src={album.cover_thumbnail_url ?? album.cover_url}
+                      alt={album.title}
+                      loading="lazy"
+                    />
                   ) : (
                     <span className="hm-album-card__fallback">
                       {album.title.slice(0, 1)}
@@ -657,9 +661,15 @@ export function HarmonyAlbumDetail({ site, data }: AlbumDetailPageProps) {
             .filter(Boolean)
             .join(" · ")}
         />
-        {data.photos.length > 0 ? (
+        {data.photo_count > 0 ? (
           <div className="hm-panel">
-            <AlbumGallery photos={data.photos} title={data.title} />
+            <AlbumGallery
+              key={data.slug}
+              photos={data.photos}
+              total={data.photo_count}
+              slug={data.slug}
+              title={data.title}
+            />
           </div>
         ) : (
           <div className="hm-panel empty-state">这个相册里还没有照片。</div>

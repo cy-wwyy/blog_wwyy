@@ -464,6 +464,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/albums/{slug}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Public Album Photos */
+        get: operations["list_public_album_photos_api_v1_public_albums__slug__photos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/footprints": {
         parameters: {
             query?: never;
@@ -662,6 +679,23 @@ export interface paths {
         };
         /** Get Media File */
         get: operations["get_media_file_api_v1_media_files__storage_key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/thumbnails/{storage_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Media Thumbnail */
+        get: operations["get_media_thumbnail_api_v1_media_thumbnails__storage_key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1474,6 +1508,8 @@ export interface components {
             description?: string | null;
             /** Cover Url */
             cover_url?: string | null;
+            /** Cover Thumbnail Url */
+            cover_thumbnail_url?: string | null;
             /**
              * Photo Count
              * @default 0
@@ -1512,6 +1548,8 @@ export interface components {
             description?: string | null;
             /** Cover Url */
             cover_url?: string | null;
+            /** Cover Thumbnail Url */
+            cover_thumbnail_url?: string | null;
             /**
              * Photo Count
              * @default 0
@@ -1556,6 +1594,8 @@ export interface components {
             description?: string | null;
             /** Cover Url */
             cover_url?: string | null;
+            /** Cover Thumbnail Url */
+            cover_thumbnail_url?: string | null;
             /**
              * Photo Count
              * @default 0
@@ -1591,6 +1631,8 @@ export interface components {
             id: string;
             /** Url */
             url: string;
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
             /** Width */
             width?: number | null;
             /** Height */
@@ -1620,6 +1662,19 @@ export interface components {
              */
             created_at: string;
         };
+        /** AlbumPhotoListResponse */
+        AlbumPhotoListResponse: {
+            /** Items */
+            items: components["schemas"]["AlbumPhotoPublic"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Pages */
+            pages: number;
+        };
         /** AlbumPhotoOrder */
         AlbumPhotoOrder: {
             /** Photo Ids */
@@ -1634,6 +1689,8 @@ export interface components {
             id: string;
             /** Url */
             url: string;
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
             /** Width */
             width?: number | null;
             /** Height */
@@ -1666,6 +1723,8 @@ export interface components {
             description?: string | null;
             /** Cover Url */
             cover_url?: string | null;
+            /** Cover Thumbnail Url */
+            cover_thumbnail_url?: string | null;
             /**
              * Photo Count
              * @default 0
@@ -2709,6 +2768,11 @@ export interface components {
             id: string;
             /** Url */
             url: string;
+            /**
+             * Thumbnail Url
+             * @default
+             */
+            thumbnail_url: string;
             /** Original Name */
             original_name: string;
             /** Mime Type */
@@ -4623,7 +4687,9 @@ export interface operations {
     };
     get_public_album_api_v1_public_albums__slug__get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_photos?: boolean;
+            };
             header?: never;
             path: {
                 slug: string;
@@ -4639,6 +4705,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlbumDetailPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_public_album_photos_api_v1_public_albums__slug__photos_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumPhotoListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -5005,6 +5105,37 @@ export interface operations {
         };
     };
     get_media_file_api_v1_media_files__storage_key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storage_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_media_thumbnail_api_v1_media_thumbnails__storage_key__get: {
         parameters: {
             query?: never;
             header?: never;

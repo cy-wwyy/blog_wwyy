@@ -4267,6 +4267,31 @@ html[data-mode="light"] .theme-flavor .search-modal {
   color: var(--text-3);
 }
 
+.theme-flavor .album-gallery__sentinel {
+  height: 1px;
+}
+
+.theme-flavor .album-gallery__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 12px 0;
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+.theme-flavor .album-gallery__status button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text-1);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* 相册灯箱：铺满视口，图片按比例最大化显示 */
 .theme-flavor .album-lightbox {
   position: fixed;

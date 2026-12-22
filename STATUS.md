@@ -1,6 +1,15 @@
 # 项目状态与交接说明
 
-> 更新时间：2026-12-20（第二轮功能打磨：内容/新功能、前台体验、后台打磨已完成并已提交推送，待用户验收；随后新增相册板块、移除系列功能、新增足迹板块，已完成代码审查并提交推送）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+> 更新时间：2026-12-22（新增相册缩略图与相册照片动态加载；此前 2026-12-20 第二轮功能打磨、相册板块、移除系列、足迹板块与官方地图替换均已完成并提交推送）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+
+## 相册缩略图与动态加载（2026-12-22）
+
+- 后端缩略图：`app/core/media.py` 在上传时用 Pillow 生成最长边 640 的 WebP 缩略图（`UPLOAD_DIR/thumbnails/<hex>.webp`，质量 80；GIF 取首帧，JPEG 按 EXIF 方向转正），失败仅记 warning 不影响上传；删除媒体时同步删除缩略图。新增 `GET /api/v1/media/thumbnails/{storage_key}`，旧媒体首次访问时按需懒生成（`ensure_thumbnail`），生成失败回退原图；无需数据库迁移。
+- 接口字段：`MediaPublic` 新增 `thumbnail_url`；`AlbumPhotoPublic` / `AlbumPhotoAdminRead` 新增 `thumbnail_url`；`AlbumPublic`（含 admin/detail）新增 `cover_thumbnail_url`。`frontend/src/lib/api/schema.d.ts` 已重新生成。
+- 相册分页：公开详情 `GET /api/v1/public/albums/{slug}` 新增 `include_photos` 查询参数（默认 true 保持兼容）；新增 `GET /api/v1/public/albums/{slug}/photos?page=&page_size=`（默认 24，返回 `AlbumPhotoListResponse`）。
+- 前台：`/albums/[slug]` SSR 只取相册元数据与第一页照片（24 张）；`AlbumGallery` 用缩略图展示，IntersectionObserver 滚动到底部自动加载下一页（600px 预加载，含加载中/失败重试状态），灯箱仍用原图并在接近末尾时预取下一页，计数器显示总数；两套主题相册卡片与封面用 `cover_thumbnail_url`。新增 `frontend/src/lib/albums.ts`（`ALBUM_PHOTOS_PAGE_SIZE = 24`）。
+- 后台：媒体库、所有媒体选择器（含相册/足迹/封面等）、相册卡片/封面/照片卡片改用 `thumbnail_url ?? url`，灯箱与大图预览仍用原图；后台相册详情照片卡片按 24 张一批渐进渲染（滚动到底自动加载，提供「加载更多」按钮兜底），排序仍基于全量数据。
+- 测试：`test_content.py` 补充缩略图 URL/接口/删除断言；`test_features.py` 补充相册缩略图字段、`include_photos=false` 与分页接口断言（未运行，按约定由用户验收）。
 
 ## 足迹板块（2026-12-20 新增）
 

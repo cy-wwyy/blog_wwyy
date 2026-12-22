@@ -2,6 +2,7 @@ import "server-only";
 
 import { cookies } from "next/headers";
 
+import { ALBUM_PHOTOS_PAGE_SIZE } from "./albums";
 import type { components } from "./api/schema";
 
 export type SiteConfigPublic = components["schemas"]["SiteConfigPublic"];
@@ -32,6 +33,8 @@ export type CommentListResponse = components["schemas"]["CommentListResponse"];
 export type PostBrief = components["schemas"]["PostBrief"];
 export type PostCardPublicOrNull = PostCardPublic | null;
 export type AlbumPhotoPublic = components["schemas"]["AlbumPhotoPublic"];
+export type AlbumPhotoListResponse =
+  components["schemas"]["AlbumPhotoListResponse"];
 export type AlbumPublic = components["schemas"]["AlbumPublic"];
 export type AlbumDetailPublic = components["schemas"]["AlbumDetailPublic"];
 export type FootprintPhotoPublic = components["schemas"]["FootprintPhotoPublic"];
@@ -116,9 +119,28 @@ export function getAlbums(): Promise<AlbumPublic[]> {
   return publicApiGet<AlbumPublic[]>("/public/albums");
 }
 
-export function getAlbum(slug: string): Promise<AlbumDetailPublic> {
+export function getAlbum(
+  slug: string,
+  options: { includePhotos?: boolean } = {}
+): Promise<AlbumDetailPublic> {
   return publicApiGet<AlbumDetailPublic>(
-    `/public/albums/${encodeURIComponent(slug)}`
+    `/public/albums/${encodeURIComponent(slug)}`,
+    {
+      query: {
+        include_photos: options.includePhotos === false ? false : undefined,
+      },
+    }
+  );
+}
+
+export function getAlbumPhotos(
+  slug: string,
+  page = 1,
+  pageSize = ALBUM_PHOTOS_PAGE_SIZE
+): Promise<AlbumPhotoListResponse> {
+  return publicApiGet<AlbumPhotoListResponse>(
+    `/public/albums/${encodeURIComponent(slug)}/photos`,
+    { query: { page, page_size: pageSize } }
   );
 }
 

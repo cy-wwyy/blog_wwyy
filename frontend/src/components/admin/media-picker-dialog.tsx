@@ -135,7 +135,7 @@ export function MediaPickerDialog({
                   title={media.original_name}
                 >
                   <img
-                    src={media.url}
+                    src={media.thumbnail_url ?? media.url}
                     alt={media.original_name}
                     className="absolute inset-0 size-full object-cover"
                     loading="lazy"
