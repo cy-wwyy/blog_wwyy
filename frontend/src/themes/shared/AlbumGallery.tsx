@@ -572,29 +572,15 @@ export function AlbumGallery({
           ? visibleColumns.map((columnItems, columnIndex) =>
               renderColumn(columnItems, columnIndex)
             )
-          : items.slice(0, SSR_FALLBACK_COUNT).map((photo, photoIndex) =>
-              photoIndex < SSR_EAGER_COUNT ? (
-                <AlbumPhotoTile
-                  key={photo.id}
-                  photo={photo}
-                  index={photoIndex}
-                  inViewport
-                  onOpen={openPhoto}
-                />
-              ) : (
-                <div
-                  key={photo.id}
-                  className="album-photo-placeholder"
-                  style={{
-                    aspectRatio:
-                      photo.width && photo.height
-                        ? `${photo.width} / ${photo.height}`
-                        : "4 / 3",
-                  }}
-                  aria-hidden="true"
-                />
-              )
-            )}
+          : items.slice(0, SSR_FALLBACK_COUNT).map((photo, photoIndex) => (
+              <AlbumPhotoTile
+                key={photo.id}
+                photo={photo}
+                index={photoIndex}
+                inViewport={photoIndex < SSR_EAGER_COUNT}
+                onOpen={openPhoto}
+              />
+            ))}
       </div>
 
       {ready && hasMore && !loadError ? (
