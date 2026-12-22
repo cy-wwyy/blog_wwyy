@@ -16,7 +16,7 @@
 - 前台相册墙改为确定性 JS masonry（`frontend/src/themes/shared/album-masonry.ts`）：按图片宽高比（和说明文字估算高度）把照片按顺序分配到当前最矮的一列；分页追加只往列尾加新图，已有图片位置不变，刷新结果稳定。两套主题 CSS 去掉 `columns`，改为 flex 列容器（`--album-gap` / `--album-item-gap`），修掉移动端"先填满左列再右列"和追加/刷新后重新平衡导致顺序变化的问题。
 - 窗口化渲染：`AlbumGallery` 监听 scroll/resize（rAF 节流），只挂载视口内照片 + 上方约 4 张、下方约 8 张缓冲区，其余用 spacer 维持总高度和滚动条；SSR 首屏先渲染骨架（无 `<img>`），客户端测量容器宽度/列数后再渲染真实列；可见图片 `loading="eager"`，缓冲区 `loading="lazy"`；灯箱仍按完整相册顺序切换并保留原图展示（接近末尾时预取下一页）。
 - 上传压缩：`app/core/media.py` 把上传图片统一转成 WebP（最长边 2560、质量 80；非动态图按 EXIF 转正后剥离元数据，动态 GIF/WebP 转动态 WebP），保存为 `<hex>.webp` 并生成 640 缩略图；`save_media_file` 改为返回 `SavedMedia`（storage_key/宽高/大小/mime），上传接口与 `seed_demo.py` 已适配。`inspect_image` 仍负责上传前格式校验。
-- 既有媒体转换：新增 `backend/scripts/convert_media_to_webp.py`（默认 dry-run，`--apply` 执行）：逐个把原图转为 WebP、storage_key 改名为 `.webp`、更新 `media` 行宽高/大小/mime、重建缩略图、删除旧文件，并重写 `Post.content` / `Page.content` / `Memo.content` / `FriendLink.avatar_url` / `SiteSetting.value` 里的旧文件名引用。线上服务器 189 张媒体已执行转换（详见下方部署记录）。
+- 既有媒体转换：新增 `backend/scripts/convert_media_to_webp.py`（默认 dry-run，`--apply` 执行）：逐个把原图转为 WebP、storage_key 改名为 `.webp`、更新 `media` 行宽高/大小/mime、重建缩略图、删除旧文件，并重写 `Post.content` / `Page.content` / `Memo.content` / `FriendLink.avatar_url` / `SiteSetting.value` 里的旧文件名引用。2026-12-22 已在线上服务器执行：189 张全部转换成功，534.6 MB → 132.8 MB，uploads 卷根目录 189 个 `.webp` + 189 张缩略图，`media` 表全部 `image/webp`，旧引用残留 0（按要求未备份原图）。
 - 测试更新：`test_content.py` 上传断言改为 WebP 输出（mime/url/响应头与内容头），未运行。
 
 ## 足迹板块（2026-12-20 新增）
