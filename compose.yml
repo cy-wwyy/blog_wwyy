@@ -26,6 +26,13 @@ services:
       PROJECT_NAME: ${PROJECT_NAME:-blog}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       UPLOAD_DIR: /data/uploads
+      MEDIA_STORAGE: ${MEDIA_STORAGE:-local}
+      OSS_ENDPOINT: ${OSS_ENDPOINT:-}
+      OSS_BUCKET: ${OSS_BUCKET:-}
+      OSS_ACCESS_KEY_ID: ${OSS_ACCESS_KEY_ID:-}
+      OSS_ACCESS_KEY_SECRET: ${OSS_ACCESS_KEY_SECRET:-}
+      OSS_MEDIA_PREFIX: ${OSS_MEDIA_PREFIX:-media}
+      OSS_PUBLIC_BASE_URL: ${OSS_PUBLIC_BASE_URL:-}
       SITE_BASE_URL: ${SITE_BASE_URL:-http://localhost}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       VISITOR_HASH_SALT: ${VISITOR_HASH_SALT:-blog-wwyy-visitor-salt}

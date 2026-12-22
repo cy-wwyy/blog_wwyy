@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import PostgresDsn, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -19,6 +21,15 @@ class Settings(BaseSettings):
     COOKIE_SECURE: bool = False
     UPLOAD_DIR: str = "uploads"
     MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024
+    # Media storage: "local" keeps files under UPLOAD_DIR, "oss" stores them in
+    # Aliyun OSS only (no local copy).
+    MEDIA_STORAGE: Literal["local", "oss"] = "local"
+    OSS_ENDPOINT: str = ""
+    OSS_BUCKET: str = ""
+    OSS_ACCESS_KEY_ID: str = ""
+    OSS_ACCESS_KEY_SECRET: str = ""
+    OSS_MEDIA_PREFIX: str = "media"
+    OSS_PUBLIC_BASE_URL: str = ""
     VISITOR_HASH_SALT: str = "blog-wwyy-visitor-salt"
     SITE_BASE_URL: str = "http://localhost"
     EXTRA_ALLOWED_ORIGINS: str = ""

@@ -547,6 +547,56 @@ def test_media_upload_serve_and_delete(client: TestClient, db_session: Session) 
     assert client.get(media["thumbnail_url"]).status_code == 404
 
 
+def test_media_oss_storage_uses_oss_only(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    from app.core import media as media_module
+    from app.core.config import settings
+
+    class FakeBucket:
+        def __init__(self) -> None:
+            self.objects: dict[str, tuple[bytes, dict[str, str]]] = {}
+            self.deleted: list[str] = []
+
+        def put_object(
+            self, key: str, data: bytes, headers: dict[str, str]
+        ) -> None:
+            self.objects[key] = (data, headers)
+
+        def delete_object(self, key: str) -> None:
+            self.deleted.append(key)
+            self.objects.pop(key, None)
+
+    fake_bucket = FakeBucket()
+    monkeypatch.setattr(settings, "MEDIA_STORAGE", "oss")
+    monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "OSS_ENDPOINT", "https://oss-cn-test.aliyuncs.com")
+    monkeypatch.setattr(settings, "OSS_BUCKET", "test-bucket")
+    monkeypatch.setattr(settings, "OSS_PUBLIC_BASE_URL", "")
+    monkeypatch.setattr(media_module, "oss_bucket", lambda: fake_bucket)
+
+    buffer = io.BytesIO()
+    Image.new("RGB", (10, 8), color=(10, 20, 30)).save(buffer, format="PNG")
+    saved = media_module.save_media_file(buffer.getvalue())
+
+    original_key = f"media/{saved.storage_key}"
+    thumb_key = f"media/thumbnails/{saved.storage_key}"
+    assert set(fake_bucket.objects) == {original_key, thumb_key}
+    for data, headers in fake_bucket.objects.values():
+        assert data.startswith(b"RIFF")
+        assert headers["Content-Type"] == "image/webp"
+        assert headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    assert media_module.media_url(saved.storage_key) == (
+        f"https://test-bucket.oss-cn-test.aliyuncs.com/{original_key}"
+    )
+    assert media_module.media_thumbnail_url(saved.storage_key) == (
+        f"https://test-bucket.oss-cn-test.aliyuncs.com/{thumb_key}"
+    )
+    assert list(tmp_path.rglob("*")) == []
+    media_module.delete_media_file(saved.storage_key)
+    assert set(fake_bucket.deleted) == {original_key, thumb_key}
+
+
 def test_profile_password_and_overview(client: TestClient, db_session: Session) -> None:
     _admin_setup(client, db_session)
     updated = client.patch(

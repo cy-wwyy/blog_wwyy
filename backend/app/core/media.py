@@ -1,4 +1,4 @@
-"""Local media storage helpers: validate images, save/delete files, build public URLs."""
+"""Local/Aliyun OSS media storage helpers: validate, save, delete, build URLs."""
 
 from __future__ import annotations
 
@@ -8,7 +8,9 @@ import re
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
+import oss2
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.core.config import settings
@@ -28,6 +30,11 @@ ALLOWED_IMAGE_FORMATS: dict[str, tuple[str, str]] = {
 }
 
 STORAGE_KEY_PATTERN = re.compile(r"^[a-f0-9]{32}\.(jpg|png|webp|gif)$")
+
+OSS_OBJECT_HEADERS = {
+    "Content-Type": "image/webp",
+    "Cache-Control": "public, max-age=31536000, immutable",
+}
 
 
 @dataclass(frozen=True)
@@ -122,55 +129,46 @@ def encode_webp(
         raise ValueError("无法处理图片文件") from exc
 
 
+def encode_thumbnail(data: bytes) -> bytes:
+    """Build a 640px WebP thumbnail from encoded image bytes."""
+    with Image.open(io.BytesIO(data)) as image:
+        prepared = _prepare_image(image)
+        prepared.thumbnail(
+            (THUMBNAIL_MAX_SIZE, THUMBNAIL_MAX_SIZE), Image.Resampling.LANCZOS
+        )
+        buffer = io.BytesIO()
+        prepared.save(
+            buffer, format="WEBP", quality=THUMBNAIL_QUALITY, method=4
+        )
+        return buffer.getvalue()
+
+
 def thumbnail_path(storage_key: str) -> Path:
     if not STORAGE_KEY_PATTERN.match(storage_key):
         raise ValueError("Invalid storage key")
     return upload_dir() / "thumbnails" / f"{Path(storage_key).stem}.webp"
 
 
-def _save_thumbnail(image: Image.Image, storage_key: str) -> Path:
+def _write_thumbnail_bytes(data: bytes, storage_key: str) -> Path:
     thumb_path = thumbnail_path(storage_key)
     thumb_path.parent.mkdir(parents=True, exist_ok=True)
-    image = _prepare_image(image)
-    image.thumbnail((THUMBNAIL_MAX_SIZE, THUMBNAIL_MAX_SIZE), Image.Resampling.LANCZOS)
-    buffer = io.BytesIO()
-    image.save(buffer, format="WEBP", quality=THUMBNAIL_QUALITY, method=4)
     temp_path = thumb_path.with_name(f".{thumb_path.name}.{uuid.uuid4().hex}.tmp")
-    temp_path.write_bytes(buffer.getvalue())
+    temp_path.write_bytes(data)
     temp_path.replace(thumb_path)
     return thumb_path
 
 
 def write_thumbnail_from_bytes(data: bytes, storage_key: str) -> None:
-    with Image.open(io.BytesIO(data)) as image:
-        _save_thumbnail(image, storage_key)
+    _write_thumbnail_bytes(encode_thumbnail(data), storage_key)
 
 
 def ensure_thumbnail(storage_key: str) -> Path:
-    """Return the thumbnail path, generating it lazily for older media."""
+    """Return the local thumbnail path, generating it lazily for older media."""
     thumb_path = thumbnail_path(storage_key)
     if thumb_path.exists():
         return thumb_path
     source = media_path(storage_key)
-    with Image.open(source) as image:
-        return _save_thumbnail(image, storage_key)
-
-
-def save_media_file(data: bytes) -> SavedMedia:
-    webp_bytes, width, height = encode_webp(data)
-    storage_key = f"{uuid.uuid4().hex}.webp"
-    path = upload_dir() / storage_key
-    path.write_bytes(webp_bytes)
-    try:
-        write_thumbnail_from_bytes(webp_bytes, storage_key)
-    except Exception:
-        logger.warning("Failed to create thumbnail for %s", storage_key, exc_info=True)
-    return SavedMedia(
-        storage_key=storage_key,
-        width=width,
-        height=height,
-        size_bytes=len(webp_bytes),
-    )
+    return _write_thumbnail_bytes(encode_thumbnail(source.read_bytes()), storage_key)
 
 
 def media_path(storage_key: str) -> Path:
@@ -179,7 +177,93 @@ def media_path(storage_key: str) -> Path:
     return upload_dir() / storage_key
 
 
+def _is_oss() -> bool:
+    return settings.MEDIA_STORAGE == "oss"
+
+
+def oss_prefix() -> str:
+    return settings.OSS_MEDIA_PREFIX.strip("/") or "media"
+
+
+def oss_object_key(storage_key: str) -> str:
+    if not STORAGE_KEY_PATTERN.match(storage_key):
+        raise ValueError("Invalid storage key")
+    return f"{oss_prefix()}/{storage_key}"
+
+
+def oss_thumbnail_object_key(storage_key: str) -> str:
+    if not STORAGE_KEY_PATTERN.match(storage_key):
+        raise ValueError("Invalid storage key")
+    return f"{oss_prefix()}/thumbnails/{storage_key}"
+
+
+def oss_bucket() -> oss2.Bucket:
+    if not settings.OSS_ENDPOINT or not settings.OSS_BUCKET:
+        raise RuntimeError("OSS storage is not configured")
+    auth = oss2.Auth(settings.OSS_ACCESS_KEY_ID, settings.OSS_ACCESS_KEY_SECRET)
+    return oss2.Bucket(auth, settings.OSS_ENDPOINT, settings.OSS_BUCKET)
+
+
+def oss_public_base_url() -> str:
+    if settings.OSS_PUBLIC_BASE_URL:
+        return settings.OSS_PUBLIC_BASE_URL.rstrip("/")
+    endpoint = settings.OSS_ENDPOINT.strip()
+    if "://" not in endpoint:
+        endpoint = f"https://{endpoint}"
+    parsed = urlsplit(endpoint)
+    return f"{parsed.scheme}://{settings.OSS_BUCKET}.{parsed.netloc}"
+
+
+def upload_media_to_oss(
+    original_bytes: bytes, thumbnail_bytes: bytes, storage_key: str
+) -> None:
+    bucket = oss_bucket()
+    bucket.put_object(
+        oss_object_key(storage_key),
+        original_bytes,
+        headers=dict(OSS_OBJECT_HEADERS),
+    )
+    bucket.put_object(
+        oss_thumbnail_object_key(storage_key),
+        thumbnail_bytes,
+        headers=dict(OSS_OBJECT_HEADERS),
+    )
+
+
+def save_media_file(data: bytes) -> SavedMedia:
+    webp_bytes, width, height = encode_webp(data)
+    thumbnail_bytes = encode_thumbnail(webp_bytes)
+    storage_key = f"{uuid.uuid4().hex}.webp"
+    if _is_oss():
+        upload_media_to_oss(webp_bytes, thumbnail_bytes, storage_key)
+    else:
+        path = upload_dir() / storage_key
+        path.write_bytes(webp_bytes)
+        try:
+            _write_thumbnail_bytes(thumbnail_bytes, storage_key)
+        except Exception:
+            logger.warning(
+                "Failed to create thumbnail for %s", storage_key, exc_info=True
+            )
+    return SavedMedia(
+        storage_key=storage_key,
+        width=width,
+        height=height,
+        size_bytes=len(webp_bytes),
+    )
+
+
 def delete_media_file(storage_key: str) -> None:
+    if _is_oss():
+        try:
+            bucket = oss_bucket()
+            bucket.delete_object(oss_object_key(storage_key))
+            bucket.delete_object(oss_thumbnail_object_key(storage_key))
+        except Exception:
+            logger.warning(
+                "Failed to delete OSS objects for %s", storage_key, exc_info=True
+            )
+        return
     try:
         media_path(storage_key).unlink(missing_ok=True)
         thumbnail_path(storage_key).unlink(missing_ok=True)
@@ -190,10 +274,14 @@ def delete_media_file(storage_key: str) -> None:
 def media_url(storage_key: str | None) -> str | None:
     if not storage_key:
         return None
+    if _is_oss():
+        return f"{oss_public_base_url()}/{oss_object_key(storage_key)}"
     return f"/api/v1/media/files/{storage_key}"
 
 
 def media_thumbnail_url(storage_key: str | None) -> str | None:
     if not storage_key:
         return None
+    if _is_oss():
+        return f"{oss_public_base_url()}/{oss_thumbnail_object_key(storage_key)}"
     return f"/api/v1/media/thumbnails/{storage_key}"

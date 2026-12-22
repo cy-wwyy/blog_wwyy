@@ -8,6 +8,7 @@ dependencies = [
     "markdown-it-py>=4.4.0",
     "mdit-py-plugins>=0.8.0",
     "nh3>=0.3.8",
+    "oss2>=2.19.1",
     "pillow>=13.0.0",
     "psycopg[binary]>=3.3.10",
     "pwdlib[argon2]>=0.4.2",
