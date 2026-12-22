@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { Providers } from "@/app/providers";
 import { LoginExperience } from "@/components/auth/login-experience";
 
 export const metadata: Metadata = {
@@ -8,5 +9,9 @@ export const metadata: Metadata = {
 };
 
 export default function LoginPage() {
-  return <LoginExperience />;
+  return (
+    <Providers>
+      <LoginExperience />
+    </Providers>
+  );
 }
