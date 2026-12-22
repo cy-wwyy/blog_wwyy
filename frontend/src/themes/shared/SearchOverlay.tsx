@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { components } from "@/lib/api/schema";
+import { useTranslations } from "@/lib/i18n/client";
 import { formatDate } from "@/lib/format";
 
 import { Highlight } from "./Highlight";
 
-type PostCard = components["schemas"]["PostCardPublic"];
+type PostCard = components["schemas"]["SearchResultPublic"];
 type PopularTag = { id: string; name: string; slug: string };
 
 const RECENT_KEY = "blog-recent-searches";
@@ -44,6 +45,7 @@ export function SearchOverlay({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const t = useTranslations();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PostCard[]>([]);
@@ -98,7 +100,7 @@ export function SearchOverlay({
       setLoading(true);
       try {
         const response = await fetch(
-          `/api/v1/public/search?q=${encodeURIComponent(trimmed)}&limit=20`,
+          `/api/v1/public/search?q=${encodeURIComponent(trimmed)}&page_size=20`,
           { signal: controller.signal }
         );
         if (!response.ok) throw new Error("search failed");
@@ -172,7 +174,7 @@ export function SearchOverlay({
       className="search-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="搜索文章"
+      aria-label={t("search.aria")}
       onKeyDown={handleKeyDown}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -199,7 +201,7 @@ export function SearchOverlay({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索文章标题、摘要或正文…"
+            placeholder={t("search.placeholder")}
             autoComplete="off"
             spellCheck={false}
           />
@@ -207,7 +209,7 @@ export function SearchOverlay({
             type="button"
             className="search-close"
             onClick={onClose}
-            aria-label="关闭搜索"
+            aria-label={t("search.close")}
           >
             <svg
               viewBox="0 0 24 24"
@@ -222,19 +224,19 @@ export function SearchOverlay({
         </div>
         <div className="search-results">
           {loading && results.length === 0 ? (
-            <div className="search-empty">搜索中…</div>
+            <div className="search-empty">{t("search.loading")}</div>
           ) : null}
           {!loading && trimmedQuery && searched && visibleResults.length === 0 ? (
-            <div className="search-empty">没有找到相关文章</div>
+            <div className="search-empty">{t("search.empty")}</div>
           ) : null}
           {!trimmedQuery ? (
             <>
               {recent.length > 0 ? (
                 <div className="search-recent">
                   <div className="search-recent__head">
-                    <span>最近搜索</span>
+                    <span>{t("search.recent")}</span>
                     <button type="button" className="search-recent__clear" onClick={clearRecent}>
-                      清除
+                      {t("search.clear")}
                     </button>
                   </div>
                   <div className="search-recent__list">
@@ -254,7 +256,7 @@ export function SearchOverlay({
               {popularTags.length > 0 ? (
                 <div className="search-recent">
                   <div className="search-recent__head">
-                    <span>热门标签</span>
+                    <span>{t("search.popularTags")}</span>
                   </div>
                   <div className="search-recent__list">
                     {popularTags.map((tag) => (
@@ -271,10 +273,10 @@ export function SearchOverlay({
                 </div>
               ) : null}
               <div className="search-empty">
-                输入关键词搜索文章，支持标题、摘要与正文
-                <span className="search-kbd">↑↓ 选择</span>
-                <span className="search-kbd">↵ 打开</span>
-                <span className="search-kbd">esc 关闭</span>
+                {t("search.hint")}
+                <span className="search-kbd">{t("search.kbdNavigate")}</span>
+                <span className="search-kbd">{t("search.kbdOpen")}</span>
+                <span className="search-kbd">{t("search.kbdClose")}</span>
               </div>
             </>
           ) : null}
@@ -297,9 +299,12 @@ export function SearchOverlay({
                   →
                 </span>
               </div>
-              {item.summary ? (
+              {item.excerpt || item.summary ? (
                 <div className="search-result-item__excerpt">
-                  <Highlight text={item.summary} query={trimmedQuery} />
+                  <Highlight
+                    text={item.excerpt ?? item.summary ?? ""}
+                    query={trimmedQuery}
+                  />
                 </div>
               ) : null}
               <div className="search-result-item__meta">

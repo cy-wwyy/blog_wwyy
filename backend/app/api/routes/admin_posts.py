@@ -7,13 +7,15 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, not_, or_
 from sqlmodel import col, delete, select
 
 from app import crud
 from app.api.deps import CurrentUser, SessionDep
-from app.core.markdown import render_markdown
-from app.core.security import hash_password
+from app.core.config import settings
+from app.core.markdown import make_excerpt, render_markdown
+from app.core.notify import notify_subscribers_new_post
+from app.core.security import hash_password, subscriber_token
 from app.core.slugs import normalize_slug, slug_exists, unique_slug
 from app.models import (
     Category,
@@ -33,6 +35,8 @@ from app.models import (
     PostTag,
     PostUpdate,
     PostVisibility,
+    Subscriber,
+    SubscriberStatus,
     Tag,
     utc_now,
 )
@@ -48,6 +52,42 @@ def _normalize_dt(value: datetime | None) -> datetime | None:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
+
+
+def _post_is_live_now(post: Post) -> bool:
+    if post.deleted_at is not None or post.status != PostStatus.PUBLISHED.value:
+        return False
+    published_at = _normalize_dt(post.published_at)
+    return published_at is None or published_at <= utc_now()
+
+
+def _notify_subscribers(session: SessionDep, post: Post) -> None:
+    if not _post_is_live_now(post):
+        return
+    subscribers = list(
+        session.exec(
+            select(Subscriber).where(
+                col(Subscriber.status) == SubscriberStatus.CONFIRMED.value
+            )
+        ).all()
+    )
+    if not subscribers:
+        return
+    base = settings.SITE_BASE_URL.rstrip("/")
+    recipients = [
+        (
+            subscriber.email,
+            f"{base}/api/v1/public/subscription/unsubscribe"
+            f"?id={subscriber.id}&token={subscriber_token(subscriber.id, 'unsubscribe')}",
+        )
+        for subscriber in subscribers
+    ]
+    notify_subscribers_new_post(
+        post_title=post.title,
+        post_slug=post.slug,
+        summary=post.summary or make_excerpt(post.content, 120),
+        recipients=recipients,
+    )
 
 
 def _validate_category(session: SessionDep, category_id: uuid.UUID | None) -> None:
@@ -135,11 +175,17 @@ def list_posts(
     tag_id: uuid.UUID | None = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
     pinned: bool | None = None,
+    deleted: bool = False,
+    scheduled: bool | None = None,
     sort: Annotated[
         Literal["updated", "published", "created", "views"], Query()
     ] = "updated",
 ) -> PostAdminListResponse:
     conditions = []
+    if deleted:
+        conditions.append(col(Post.deleted_at).is_not(None))
+    else:
+        conditions.append(col(Post.deleted_at).is_(None))
     if status_filter is not None:
         conditions.append(col(Post.status) == status_filter.value)
     if visibility is not None:
@@ -152,6 +198,13 @@ def list_posts(
         )
     if pinned is not None:
         conditions.append(col(Post.is_pinned).is_(pinned))
+    if scheduled is not None:
+        is_scheduled = and_(
+            col(Post.status) == PostStatus.PUBLISHED.value,
+            col(Post.published_at).is_not(None),
+            col(Post.published_at) > utc_now(),
+        )
+        conditions.append(is_scheduled if scheduled else not_(is_scheduled))
     if q and q.strip():
         escaped = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{escaped}%"
@@ -173,6 +226,8 @@ def list_posts(
         "created": (col(Post.created_at).desc(), col(Post.id).desc()),
         "views": (col(Post.views).desc(), col(Post.id).desc()),
     }[sort]
+    if deleted:
+        order_by = (col(Post.deleted_at).desc(), col(Post.id).desc())
     posts = list(
         session.exec(
             statement.order_by(*order_by)
@@ -206,17 +261,46 @@ def batch_posts(
     now = utc_now()
     if payload.action == "delete":
         for post in posts:
+            if post.deleted_at is None:
+                post.deleted_at = now
+                session.add(post)
+    elif payload.action == "restore":
+        for post in posts:
+            post.deleted_at = None
+            session.add(post)
+    elif payload.action == "permanent_delete":
+        for post in posts:
             session.delete(post)
     elif payload.action == "publish":
+        newly_live: list[Post] = []
         for post in posts:
+            was_live = _post_is_live_now(post)
             post.status = PostStatus.PUBLISHED.value
             if post.published_at is None:
                 post.published_at = now
             session.add(post)
+            if not was_live:
+                newly_live.append(post)
+        session.commit()
+        for post in newly_live:
+            session.refresh(post)
+            _notify_subscribers(session, post)
+        return PostBatchResponse(updated=len(posts))
     else:
         for post in posts:
             post.status = PostStatus.DRAFT.value
             session.add(post)
+    session.commit()
+    return PostBatchResponse(updated=len(posts))
+
+
+@router.post("/trash/empty")
+def empty_post_trash(_current_user: CurrentUser, session: SessionDep) -> PostBatchResponse:
+    posts = list(
+        session.exec(select(Post).where(col(Post.deleted_at).is_not(None))).all()
+    )
+    for post in posts:
+        session.delete(post)
     session.commit()
     return PostBatchResponse(updated=len(posts))
 
@@ -253,12 +337,17 @@ def create_post(
         visibility=payload.visibility.value,
         is_pinned=payload.is_pinned,
         published_at=published_at,
+        seo_title=(payload.seo_title or "").strip() or None,
+        seo_description=(payload.seo_description or "").strip() or None,
+        canonical_url=(payload.canonical_url or "").strip() or None,
+        noindex=payload.noindex,
     )
     session.add(post)
     session.commit()
     session.refresh(post)
     _set_tags(session, post.id, tag_ids)
     session.commit()
+    _notify_subscribers(session, post)
     return crud.build_admin_post_detail(session, post)
 
 
@@ -267,7 +356,7 @@ def get_post(
     post_id: uuid.UUID, _current_user: CurrentUser, session: SessionDep
 ) -> PostAdminDetail:
     post = session.get(Post, post_id)
-    if post is None:
+    if post is None or post.deleted_at is not None:
         raise HTTPException(status_code=404, detail="文章不存在")
     return crud.build_admin_post_detail(session, post)
 
@@ -280,11 +369,12 @@ def update_post(
     session: SessionDep,
 ) -> PostAdminDetail:
     post = session.get(Post, post_id)
-    if post is None:
+    if post is None or post.deleted_at is not None:
         raise HTTPException(status_code=404, detail="文章不存在")
     fields = payload.model_fields_set
     old_title, old_summary, old_content = post.title, post.summary, post.content
     old_status = post.status
+    was_live = _post_is_live_now(post)
     if "title" in fields and payload.title is not None:
         title = payload.title.strip()
         if not title:
@@ -322,6 +412,14 @@ def update_post(
             if password and password.strip()
             else None
         )
+    if "seo_title" in fields:
+        post.seo_title = (payload.seo_title or "").strip() or None
+    if "seo_description" in fields:
+        post.seo_description = (payload.seo_description or "").strip() or None
+    if "canonical_url" in fields:
+        post.canonical_url = (payload.canonical_url or "").strip() or None
+    if "noindex" in fields and payload.noindex is not None:
+        post.noindex = payload.noindex
     if post.status == PostStatus.PUBLISHED.value and post.published_at is None:
         post.published_at = utc_now()
     session.add(post)
@@ -349,6 +447,8 @@ def update_post(
     session.refresh(post)
     if should_snapshot:
         _prune_revisions(session, post.id)
+    if _post_is_live_now(post) and not was_live:
+        _notify_subscribers(session, post)
     return crud.build_admin_post_detail(session, post)
 
 
@@ -424,13 +524,76 @@ def delete_post_revision(
     session.commit()
 
 
+@router.post("/{post_id}/publish-now")
+def publish_post_now(
+    post_id: uuid.UUID, _current_user: CurrentUser, session: SessionDep
+) -> PostAdminDetail:
+    post = session.get(Post, post_id)
+    if post is None or post.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="文章不存在")
+    was_live = _post_is_live_now(post)
+    post.status = PostStatus.PUBLISHED.value
+    post.published_at = utc_now()
+    session.add(post)
+    session.commit()
+    session.refresh(post)
+    if not was_live:
+        _notify_subscribers(session, post)
+    return crud.build_admin_post_detail(session, post)
+
+
+@router.post("/{post_id}/cancel-schedule")
+def cancel_post_schedule(
+    post_id: uuid.UUID, _current_user: CurrentUser, session: SessionDep
+) -> PostAdminDetail:
+    post = session.get(Post, post_id)
+    if post is None or post.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="文章不存在")
+    published_at = _normalize_dt(post.published_at)
+    is_scheduled = (
+        post.status == PostStatus.PUBLISHED.value
+        and published_at is not None
+        and published_at > utc_now()
+    )
+    if not is_scheduled:
+        raise HTTPException(status_code=400, detail="文章未处于定时发布状态")
+    post.status = PostStatus.DRAFT.value
+    post.published_at = None
+    session.add(post)
+    session.commit()
+    session.refresh(post)
+    return crud.build_admin_post_detail(session, post)
+
+
+@router.post("/{post_id}/restore")
+def restore_post(
+    post_id: uuid.UUID, _current_user: CurrentUser, session: SessionDep
+) -> PostAdminDetail:
+    post = session.get(Post, post_id)
+    if post is None:
+        raise HTTPException(status_code=404, detail="文章不存在")
+    if post.deleted_at is not None:
+        post.deleted_at = None
+        session.add(post)
+        session.commit()
+        session.refresh(post)
+    return crud.build_admin_post_detail(session, post)
+
+
 @router.delete("/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_post(
-    post_id: uuid.UUID, _current_user: CurrentUser, session: SessionDep
+    post_id: uuid.UUID,
+    _current_user: CurrentUser,
+    session: SessionDep,
+    permanent: Annotated[bool, Query()] = False,
 ) -> None:
     post = session.get(Post, post_id)
     if post is None:
         raise HTTPException(status_code=404, detail="文章不存在")
-    session.delete(post)
+    if permanent:
+        session.delete(post)
+    elif post.deleted_at is None:
+        post.deleted_at = utc_now()
+        session.add(post)
     session.commit()
 

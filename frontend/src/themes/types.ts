@@ -1,12 +1,13 @@
 import type { ComponentType, ReactNode } from "react";
 
+import type { Locale } from "@/lib/i18n/config";
+
 import type {
   AlbumDetailPublic,
   AlbumPublic,
   ArchiveYear,
   CategoryPostsResponse,
   CategoryWithCount,
-  FriendLinkPublicListResponse,
   HomeResponse,
   JourneyDetailPublic,
   MemoPublicListResponse,
@@ -26,6 +27,7 @@ export type ThemeId = "flavor" | "harmony";
 
 export interface ThemeShellProps {
   site: SiteConfigPublic;
+  locale: Locale;
   categoryCount: number;
   tagCount: number;
   categories: CategoryWithCount[];
@@ -95,11 +97,6 @@ export interface ShelfPageProps {
   data: ShelfListPublicResponse;
 }
 
-export interface LinksPageProps {
-  site: SiteConfigPublic;
-  data: FriendLinkPublicListResponse;
-}
-
 export interface SearchPageProps {
   site: SiteConfigPublic;
   query: string;
@@ -151,7 +148,6 @@ export interface ThemeDefinition {
   PageView: ComponentType<PageViewProps>;
   Memos: ComponentType<MemosPageProps>;
   Shelf: ComponentType<ShelfPageProps>;
-  Links: ComponentType<LinksPageProps>;
   Search: ComponentType<SearchPageProps>;
   Guestbook: ComponentType<GuestbookPageProps>;
   Footprints: ComponentType<FootprintsPageProps>;

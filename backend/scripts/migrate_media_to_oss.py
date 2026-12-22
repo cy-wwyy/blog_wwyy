@@ -33,7 +33,6 @@ from app.core.media import (
 )
 from app.models import (
     Comment,
-    FriendLink,
     GuestbookMessage,
     Media,
     Memo,
@@ -150,17 +149,6 @@ def _rewrite_references(
                 count += 1
         if count:
             changed[label] = count
-    links_count = 0
-    for row in session.exec(select(FriendLink)).all():
-        if not row.avatar_url:
-            continue
-        updated, row_changed = _replace_in_value(row.avatar_url, replacements)
-        if row_changed:
-            row.avatar_url = updated
-            session.add(row)
-            links_count += 1
-    if links_count:
-        changed["friend_links"] = links_count
     settings_count = 0
     for row in session.exec(select(SiteSetting)).all():
         updated, row_changed = _replace_in_value(row.value, replacements)

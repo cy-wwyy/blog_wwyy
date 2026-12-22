@@ -62,9 +62,17 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 
+import { createCopilotCodeMirrorExtension } from "@/components/admin/copilot-codemirror";
 import { MediaPickerDialog } from "@/components/admin/media-picker-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { useAdminSettings } from "@/hooks/use-settings";
+import {
+  COPILOT_DEBOUNCE_MS,
+  requestCopilotCompletion,
+  type CopilotBridge,
+} from "@/lib/copilot";
 
 const EDITOR_SYNC_DELAY = 300;
 
@@ -85,6 +93,7 @@ const CODE_BLOCK_LANGUAGES: Record<string, string> = {
   sql: "SQL",
   yaml: "YAML",
   markdown: "Markdown",
+  mermaid: "Mermaid",
   diff: "Diff",
 };
 
@@ -352,7 +361,8 @@ function InsertImageFromMediaButton() {
         onSelect={(media) => {
           insertImage({
             src: media.url,
-            altText: media.original_name,
+            altText: media.alt_text || media.original_name,
+            title: media.caption || undefined,
           });
         }}
       />
@@ -544,30 +554,35 @@ function EditorToolbar() {
   );
 }
 
-const EDITOR_PLUGINS: RealmPlugin[] = [
-  headingsPlugin(),
-  listsPlugin(),
-  quotePlugin(),
-  thematicBreakPlugin(),
-  tablePlugin(),
-  imagePlugin({
-    imageUploadHandler: uploadImageFile,
-    disableImageResize: true,
-  }),
-  linkPlugin(),
-  linkDialogPlugin(),
-  codeBlockPlugin({ defaultCodeBlockLanguage: "" }),
-  codeMirrorPlugin({
-    codeBlockLanguages: CODE_BLOCK_LANGUAGES,
-    codeMirrorExtensions: CODE_BLOCK_EXTENSIONS,
-  }),
-  markdownShortcutPlugin(),
-  searchPlugin(),
-  diffSourcePlugin({ viewMode: "rich-text" }),
-  directivesPlugin({ directiveDescriptors: [AdmonitionDirectiveDescriptor] }),
-  frontmatterPlugin(),
-  toolbarPlugin({ toolbarContents: () => <EditorToolbar /> }),
-];
+function createEditorPlugins(copilotBridge: CopilotBridge): RealmPlugin[] {
+  return [
+    headingsPlugin(),
+    listsPlugin(),
+    quotePlugin(),
+    thematicBreakPlugin(),
+    tablePlugin(),
+    imagePlugin({
+      imageUploadHandler: uploadImageFile,
+      disableImageResize: true,
+    }),
+    linkPlugin(),
+    linkDialogPlugin(),
+    codeBlockPlugin({ defaultCodeBlockLanguage: "" }),
+    codeMirrorPlugin({
+      codeBlockLanguages: CODE_BLOCK_LANGUAGES,
+      codeMirrorExtensions: CODE_BLOCK_EXTENSIONS,
+    }),
+    markdownShortcutPlugin(),
+    searchPlugin(),
+    diffSourcePlugin({
+      viewMode: "rich-text",
+      codeMirrorExtensions: [createCopilotCodeMirrorExtension(copilotBridge)],
+    }),
+    directivesPlugin({ directiveDescriptors: [AdmonitionDirectiveDescriptor] }),
+    frontmatterPlugin(),
+    toolbarPlugin({ toolbarContents: () => <EditorToolbar /> }),
+  ];
+}
 
 export interface MarkdownEditorHandle {
   getMarkdown: () => string;
@@ -613,6 +628,150 @@ function normalizeAdmonitionFences(markdown: string): string {
   return changed ? lines.join("\n") : markdown;
 }
 
+const COPILOT_CURSOR_MARKER = "\u0000__COPILOT_CURSOR__\u0000";
+const RICH_BLOCK_TAGS = new Set([
+  "P",
+  "DIV",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "LI",
+  "BLOCKQUOTE",
+  "PRE",
+]);
+
+interface RichGhostState {
+  suggestion: string;
+  left: number;
+  top: number;
+  fontSize: string;
+  fontFamily: string;
+  lineHeight: string;
+  maxWidth: number;
+}
+
+function serializeRichNode(
+  node: Node,
+  range: Range,
+  state: { text: string; markerDone: boolean }
+): void {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const text = node.textContent ?? "";
+    if (node === range.startContainer && !state.markerDone) {
+      state.text +=
+        text.slice(0, range.startOffset) +
+        COPILOT_CURSOR_MARKER +
+        text.slice(range.startOffset);
+      state.markerDone = true;
+    } else {
+      state.text += text;
+    }
+    return;
+  }
+  if (node.nodeType === Node.ELEMENT_NODE) {
+    const el = node as HTMLElement;
+    const tag = el.tagName;
+    if (tag === "BR") {
+      state.text += "\n";
+      return;
+    }
+    if (tag === "IMG") {
+      const alt = el.getAttribute("alt") ?? "";
+      const src = el.getAttribute("src") ?? "";
+      if (src || alt) state.text += `![${alt}](${src})`;
+      return;
+    }
+    const heading = /^H([1-6])$/.exec(tag);
+    if (heading) {
+      state.text += `${"#".repeat(Number(heading[1]))} `;
+    } else if (tag === "LI") {
+      state.text += "- ";
+    } else if (tag === "BLOCKQUOTE") {
+      state.text += "> ";
+    }
+    const children = Array.from(el.childNodes);
+    if (node === range.startContainer && !state.markerDone) {
+      children.forEach((child, index) => {
+        if (index === range.startOffset && !state.markerDone) {
+          state.text += COPILOT_CURSOR_MARKER;
+          state.markerDone = true;
+        }
+        serializeRichNode(child, range, state);
+      });
+      if (!state.markerDone) {
+        state.text += COPILOT_CURSOR_MARKER;
+        state.markerDone = true;
+      }
+    } else {
+      for (const child of children) serializeRichNode(child, range, state);
+    }
+    if (RICH_BLOCK_TAGS.has(tag)) {
+      if (state.text.endsWith(" ")) state.text = state.text.replace(/ +$/, "");
+      if (!state.text.endsWith("\n")) state.text += "\n";
+    }
+    return;
+  }
+  if (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
+    for (const child of Array.from(node.childNodes)) {
+      serializeRichNode(child, range, state);
+    }
+  }
+}
+
+function extractRichTextContext(
+  root: HTMLElement,
+  range: Range
+): { prefix: string; suffix: string } {
+  const state = { text: "", markerDone: false };
+  serializeRichNode(root, range, state);
+  const index = state.text.indexOf(COPILOT_CURSOR_MARKER);
+  if (index === -1) return { prefix: state.text, suffix: "" };
+  return {
+    prefix: state.text.slice(0, index),
+    suffix: state.text.slice(index + COPILOT_CURSOR_MARKER.length),
+  };
+}
+
+function getCaretOverlay(
+  root: HTMLElement,
+  range: Range
+): Omit<RichGhostState, "suggestion"> {
+  let rect = range.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) {
+    const rects = range.getClientRects();
+    if (rects.length > 0) rect = rects[0];
+  }
+  const host = (
+    range.startContainer.nodeType === Node.ELEMENT_NODE
+      ? range.startContainer
+      : range.startContainer.parentElement
+  ) as HTMLElement | null;
+  if (rect.width === 0 && rect.height === 0) {
+    const block = host?.closest("p,h1,h2,h3,h4,h5,h6,li,blockquote");
+    rect = (block ?? root).getBoundingClientRect();
+  }
+  const style = window.getComputedStyle(host ?? root);
+  const fontSize = style.fontSize || "15px";
+  const computedLineHeight = style.lineHeight;
+  const lineHeight =
+    computedLineHeight === "normal"
+      ? `${Math.round((parseFloat(fontSize) || 15) * 1.6)}px`
+      : computedLineHeight;
+  const left = Math.max(0, Math.min(rect.left, window.innerWidth - 40));
+  const top = Math.max(0, Math.min(rect.top, window.innerHeight - 30));
+  return {
+    left,
+    top,
+    fontSize,
+    fontFamily: style.fontFamily,
+    lineHeight,
+    maxWidth: Math.max(180, Math.min(640, window.innerWidth - left - 24)),
+  };
+}
+
 export function MarkdownEditor({
   editorRef,
   value,
@@ -625,6 +784,7 @@ export function MarkdownEditor({
   onDirty?: () => void;
 }) {
   const mdxRef = useRef<MDXEditorMethods>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const initialMarkdown = useMemo(
     () => normalizeAdmonitionFences(value),
     [value]
@@ -634,6 +794,225 @@ export function MarkdownEditor({
   const timerRef = useRef<number | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const errorId = useId();
+  const settingsQuery = useAdminSettings();
+  const copilot = settingsQuery.data?.ai?.features?.copilot;
+  const copilotReady = Boolean(copilot?.enabled && copilot?.model_id);
+  const copilotReadyRef = useRef(false);
+  const richGhostRef = useRef<RichGhostState | null>(null);
+  const [richGhost, setRichGhost] = useState<RichGhostState | null>(null);
+  const [copilotBridge] = useState<CopilotBridge>(() => ({
+    isEnabled: () => copilotReadyRef.current,
+    request: (prefix, suffix, signal) =>
+      requestCopilotCompletion(prefix, suffix, signal),
+  }));
+  const editorPlugins = useMemo(
+    () => createEditorPlugins(copilotBridge),
+    [copilotBridge]
+  );
+
+  useEffect(() => {
+    copilotReadyRef.current = copilotReady;
+    if (copilotReady) return;
+    const frame = window.requestAnimationFrame(() => {
+      richGhostRef.current = null;
+      setRichGhost(null);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [copilotReady]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    let timer: number | null = null;
+    let controller: AbortController | null = null;
+    let seq = 0;
+    let composing = false;
+
+    const setGhost = (next: RichGhostState | null) => {
+      richGhostRef.current = next;
+      setRichGhost(next);
+    };
+
+    const cancel = (hideGhost: boolean) => {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+      seq += 1;
+      controller?.abort();
+      controller = null;
+      if (hideGhost) setGhost(null);
+    };
+
+    const richTarget = (target: EventTarget | null): HTMLElement | null => {
+      const element =
+        target instanceof Element
+          ? target
+          : target instanceof Node
+            ? target.parentElement
+            : null;
+      return element?.closest<HTMLElement>(".admin-mdx-content") ?? null;
+    };
+
+    const getRichContext = (): { root: HTMLElement; range: Range } | null => {
+      const root = container.querySelector<HTMLElement>(
+        ".admin-mdx-content[contenteditable='true']"
+      );
+      if (!root) return null;
+      const active = document.activeElement;
+      if (!(active === root || (active instanceof Node && root.contains(active)))) {
+        return null;
+      }
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0) return null;
+      const range = selection.getRangeAt(0);
+      if (!range.collapsed || !root.contains(range.startContainer)) return null;
+      return { root, range };
+    };
+
+    const schedule = () => {
+      cancel(true);
+      if (!copilotReadyRef.current || composing) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        void request();
+      }, COPILOT_DEBOUNCE_MS);
+    };
+
+    const request = async () => {
+      if (!copilotReadyRef.current || composing) return;
+      const current = getRichContext();
+      if (!current) return;
+      const { prefix, suffix } = extractRichTextContext(
+        current.root,
+        current.range
+      );
+      const trimmedPrefix = prefix.slice(-4000);
+      const trimmedSuffix = suffix.slice(0, 1000);
+      if (!trimmedPrefix.trim() && !trimmedSuffix.trim()) return;
+      if (trimmedPrefix.trim().length < 2) return;
+      const overlay = getCaretOverlay(current.root, current.range);
+      const mySeq = ++seq;
+      const localController = new AbortController();
+      controller = localController;
+      try {
+        const suggestion = await requestCopilotCompletion(
+          trimmedPrefix,
+          trimmedSuffix,
+          localController.signal
+        );
+        if (mySeq !== seq || localController.signal.aborted) return;
+        if (!suggestion.trim() || !copilotReadyRef.current || composing) return;
+        if (!getRichContext()) return;
+        setGhost({ suggestion, ...overlay });
+      } catch (error) {
+        if ((error as Error).name !== "AbortError") {
+          // Keep Copilot failures silent so typing is never interrupted.
+        }
+      } finally {
+        if (controller === localController) controller = null;
+      }
+    };
+
+    const accept = () => {
+      const ghost = richGhostRef.current;
+      if (!ghost) return;
+      const suggestion = ghost.suggestion;
+      cancel(true);
+      mdxRef.current?.insertMarkdown(suggestion);
+      schedule();
+    };
+
+    const onInput = (event: Event) => {
+      if (!richTarget(event.target)) return;
+      if (composing || (event as InputEvent).isComposing) return;
+      if (!getRichContext()) {
+        cancel(true);
+        return;
+      }
+      schedule();
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!richTarget(event.target)) return;
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === "Tab" && richGhostRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
+        accept();
+        return;
+      }
+      if (event.key === "Escape" && richGhostRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
+        cancel(true);
+        return;
+      }
+      if (
+        [
+          "ArrowLeft",
+          "ArrowRight",
+          "ArrowUp",
+          "ArrowDown",
+          "Home",
+          "End",
+          "PageUp",
+          "PageDown",
+        ].includes(event.key)
+      ) {
+        cancel(true);
+      }
+    };
+
+    const onMouseUp = (event: MouseEvent) => {
+      if (richTarget(event.target)) cancel(true);
+    };
+
+    const onCompositionStart = (event: CompositionEvent) => {
+      if (!richTarget(event.target)) return;
+      composing = true;
+      cancel(true);
+    };
+
+    const onCompositionEnd = (event: CompositionEvent) => {
+      if (!richTarget(event.target)) return;
+      composing = false;
+      if (getRichContext()) schedule();
+    };
+
+    const onFocusOut = (event: FocusEvent) => {
+      const target = richTarget(event.target);
+      if (!target) return;
+      const related = event.relatedTarget;
+      if (!(related instanceof Node && target.contains(related))) {
+        cancel(true);
+      }
+    };
+
+    const onViewportChange = () => {
+      if (richGhostRef.current) cancel(true);
+    };
+
+    container.addEventListener("input", onInput, true);
+    container.addEventListener("keydown", onKeyDown, true);
+    container.addEventListener("mouseup", onMouseUp, true);
+    container.addEventListener("compositionstart", onCompositionStart, true);
+    container.addEventListener("compositionend", onCompositionEnd, true);
+    container.addEventListener("focusout", onFocusOut, true);
+    window.addEventListener("resize", onViewportChange);
+    window.addEventListener("scroll", onViewportChange, true);
+    return () => {
+      cancel(false);
+      container.removeEventListener("input", onInput, true);
+      container.removeEventListener("keydown", onKeyDown, true);
+      container.removeEventListener("mouseup", onMouseUp, true);
+      container.removeEventListener("compositionstart", onCompositionStart, true);
+      container.removeEventListener("compositionend", onCompositionEnd, true);
+      container.removeEventListener("focusout", onFocusOut, true);
+      window.removeEventListener("resize", onViewportChange);
+      window.removeEventListener("scroll", onViewportChange, true);
+    };
+  }, []);
 
   useEffect(() => {
     editorRef.current = {
@@ -677,7 +1056,33 @@ export function MarkdownEditor({
   }, []);
 
   return (
-    <div className="admin-mdx">
+    <div ref={containerRef} className="admin-mdx">
+      {richGhost && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="copilot-ghost-rich"
+              aria-hidden="true"
+              style={{
+                position: "fixed",
+                left: richGhost.left,
+                top: richGhost.top,
+                maxWidth: richGhost.maxWidth,
+                fontSize: richGhost.fontSize,
+                fontFamily: richGhost.fontFamily,
+                lineHeight: richGhost.lineHeight,
+                color: "#9ca3af",
+                opacity: 0.78,
+                pointerEvents: "none",
+                whiteSpace: "pre-wrap",
+                zIndex: 70,
+              }}
+            >
+              {richGhost.suggestion}
+              <span className="copilot-ghost-hint"> Tab 接受 · Esc 忽略</span>
+            </div>,
+            document.body
+          )
+        : null}
       {parseError ? (
         <Alert className="mb-3" variant="destructive" id={errorId}>
           <AlertTitle>Markdown 解析失败</AlertTitle>
@@ -696,7 +1101,7 @@ export function MarkdownEditor({
         contentEditableClassName="admin-mdx-content"
         translation={translate as Translation}
         toMarkdownOptions={MARKDOWN_OPTIONS}
-        plugins={EDITOR_PLUGINS}
+        plugins={editorPlugins}
       />
     </div>
   );

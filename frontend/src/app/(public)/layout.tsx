@@ -2,9 +2,14 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 
+import { CustomHead } from "@/components/public/custom-head";
 import { DeferredClawdCrab } from "@/components/public/deferred-clawd-crab";
 import { getOptionalCurrentUser } from "@/lib/auth-server";
+import { LocaleProvider } from "@/lib/i18n/client";
+import { htmlLang } from "@/lib/i18n/config";
+import { getLocale } from "@/lib/i18n/server";
 import { getCategories, getRandomPost, getSiteConfig, getTags } from "@/lib/public-api";
+import { FEED_ALTERNATE_TYPES } from "@/lib/feeds";
 import { resolveTheme } from "@/themes/registry";
 
 import "@/themes/flavor/flavor.css";
@@ -38,7 +43,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const baseUrl = siteBaseUrl(site.site.site_url);
   const title = site.site.title || "blog";
   const description = site.site.description || site.site.subtitle || "";
-  const image = site.site.hero_image_url || site.site.avatar_url || undefined;
+  const image =
+    site.site.hero_image_url || site.site.avatar_url || "/api/v1/public/og/site.png";
   const keywords = site.site.keywords
     ? site.site.keywords
         .split(/[,，]/)
@@ -69,7 +75,7 @@ export async function generateMetadata(): Promise<Metadata> {
       images: image ? [image] : undefined,
     },
     alternates: {
-      types: { "application/rss+xml": "/feed.xml" },
+      types: FEED_ALTERNATE_TYPES,
     },
   };
 }
@@ -84,12 +90,13 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
 
 async function PublicChrome({ children }: { children: ReactNode }) {
   await connection();
-  const [site, categories, tags, random, currentUser] = await Promise.all([
+  const [site, categories, tags, random, currentUser, locale] = await Promise.all([
     getSiteConfig(),
     getCategories(),
     getTags(),
     getRandomPost().catch(() => ({ post: null })),
     getOptionalCurrentUser(),
+    getLocale(),
   ]);
   const theme = resolveTheme(site.appearance.theme);
   const Shell = theme.Shell;
@@ -100,7 +107,7 @@ async function PublicChrome({ children }: { children: ReactNode }) {
     name: site.site.title,
     url: baseUrl,
     description: site.site.description || site.site.subtitle,
-    inLanguage: "zh-CN",
+    inLanguage: htmlLang(locale),
     author: {
       "@type": "Person",
       name: site.author.display_name,
@@ -112,19 +119,27 @@ async function PublicChrome({ children }: { children: ReactNode }) {
     },
   };
   const analytics = site.site.analytics_script?.trim();
+  const customCss = site.site.custom_css?.trim();
   return (
     <>
-      <Shell
-        site={site}
-        categoryCount={categories.length}
-        tagCount={tags.length}
-        categories={categories}
-        randomPost={random.post ?? null}
-        authenticated={currentUser !== null}
-      >
-        {children}
-      </Shell>
-      <DeferredClawdCrab sign="微云" />
+      <CustomHead html={site.site.custom_head_html} />
+      {customCss ? (
+        <style id="site-custom-css" dangerouslySetInnerHTML={{ __html: customCss }} />
+      ) : null}
+      <LocaleProvider locale={locale}>
+        <Shell
+          site={site}
+          locale={locale}
+          categoryCount={categories.length}
+          tagCount={tags.length}
+          categories={categories}
+          randomPost={random.post ?? null}
+          authenticated={currentUser !== null}
+        >
+          {children}
+        </Shell>
+        <DeferredClawdCrab sign="微云" />
+      </LocaleProvider>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{

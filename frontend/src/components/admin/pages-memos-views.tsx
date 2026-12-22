@@ -1,11 +1,20 @@
 "use client";
 
-import { FilesIcon, PencilIcon, PlusIcon, Trash2Icon, ZapIcon } from "lucide-react";
+import {
+  EyeIcon,
+  FilesIcon,
+  HistoryIcon,
+  PencilIcon,
+  PlusIcon,
+  Trash2Icon,
+  ZapIcon,
+} from "lucide-react";
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminPager } from "@/components/admin/media-picker-dialog";
 import { AdminPageActions } from "@/components/admin/page-actions";
+import { RevisionHistoryDialog } from "@/components/admin/revision-history-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,7 +73,12 @@ export function AdminPagesView() {
   const [slug, setSlug] = useState("");
   const [content, setContent] = useState("");
   const [isPublished, setIsPublished] = useState(true);
+  const [seoTitle, setSeoTitle] = useState("");
+  const [seoDescription, setSeoDescription] = useState("");
+  const [canonicalUrl, setCanonicalUrl] = useState("");
+  const [noindex, setNoindex] = useState(false);
   const [deleting, setDeleting] = useState<PageAdmin | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<PageAdmin | null>(null);
 
   const data = pagesQuery.data;
 
@@ -74,6 +88,10 @@ export function AdminPagesView() {
     setSlug("");
     setContent("");
     setIsPublished(true);
+    setSeoTitle("");
+    setSeoDescription("");
+    setCanonicalUrl("");
+    setNoindex(false);
     setDialogOpen(true);
   }
 
@@ -83,6 +101,10 @@ export function AdminPagesView() {
     setSlug(item.slug);
     setContent(item.content);
     setIsPublished(item.is_published);
+    setSeoTitle(item.seo_title ?? "");
+    setSeoDescription(item.seo_description ?? "");
+    setCanonicalUrl(item.canonical_url ?? "");
+    setNoindex(item.noindex ?? false);
     setDialogOpen(true);
   }
 
@@ -97,6 +119,10 @@ export function AdminPagesView() {
       slug: slug.trim() || null,
       content,
       is_published: isPublished,
+      seo_title: seoTitle.trim() || null,
+      seo_description: seoDescription.trim() || null,
+      canonical_url: canonicalUrl.trim() || null,
+      noindex,
     };
     try {
       if (editing) {
@@ -163,7 +189,7 @@ export function AdminPagesView() {
                   <TableHead>Slug</TableHead>
                   <TableHead>状态</TableHead>
                   <TableHead>更新时间</TableHead>
-                  <TableHead className="w-24 text-right">操作</TableHead>
+                  <TableHead className="w-28 text-right">操作</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -183,6 +209,31 @@ export function AdminPagesView() {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`预览 ${item.title}`}
+                          title="预览草稿"
+                          render={
+                            <a
+                              href={`/preview/page/${item.id}?token=${item.preview_token ?? ""}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            />
+                          }
+                          nativeButton={false}
+                        >
+                          <EyeIcon data-icon="inline-start" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`历史版本 ${item.title}`}
+                          title="历史版本"
+                          onClick={() => setHistoryTarget(item)}
+                        >
+                          <HistoryIcon data-icon="inline-start" />
+                        </Button>
                         <Button
                           variant="ghost"
                           size="icon-sm"
@@ -265,6 +316,46 @@ export function AdminPagesView() {
                 />
                 <FieldDescription>修改 slug 会使旧链接失效。</FieldDescription>
               </Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field>
+                  <FieldLabel htmlFor="page-seo-title">SEO 标题</FieldLabel>
+                  <Input
+                    id="page-seo-title"
+                    value={seoTitle}
+                    onChange={(event) => setSeoTitle(event.target.value)}
+                    maxLength={200}
+                    placeholder="留空使用页面标题"
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="page-canonical">规范链接（canonical）</FieldLabel>
+                  <Input
+                    id="page-canonical"
+                    value={canonicalUrl}
+                    onChange={(event) => setCanonicalUrl(event.target.value)}
+                    maxLength={500}
+                    placeholder="留空使用页面地址"
+                  />
+                </Field>
+              </div>
+              <Field>
+                <FieldLabel htmlFor="page-seo-description">SEO 描述</FieldLabel>
+                <Textarea
+                  id="page-seo-description"
+                  value={seoDescription}
+                  onChange={(event) => setSeoDescription(event.target.value)}
+                  rows={2}
+                  placeholder="用于搜索引擎与社交分享的描述"
+                />
+              </Field>
+              <Field orientation="horizontal" className="items-center">
+                <Switch
+                  id="page-noindex"
+                  checked={noindex}
+                  onCheckedChange={(checked) => setNoindex(Boolean(checked))}
+                />
+                <FieldLabel htmlFor="page-noindex">禁止搜索引擎索引（noindex）</FieldLabel>
+              </Field>
             </FieldGroup>
             <DialogFooter className="mt-4">
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
@@ -287,6 +378,14 @@ export function AdminPagesView() {
         pending={deletePage.isPending}
         onConfirm={() => void handleDelete()}
       />
+
+      <RevisionHistoryDialog
+        open={Boolean(historyTarget)}
+        onOpenChange={(open) => !open && setHistoryTarget(null)}
+        entityType="page"
+        entityId={historyTarget?.id ?? null}
+        entityTitle={historyTarget?.title ?? ""}
+      />
     </>
   );
 }
@@ -300,19 +399,23 @@ export function AdminMemosView() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<MemoAdmin | null>(null);
   const [content, setContent] = useState("");
+  const [isPublished, setIsPublished] = useState(true);
   const [deleting, setDeleting] = useState<MemoAdmin | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<MemoAdmin | null>(null);
 
   const data = memosQuery.data;
 
   function openCreate() {
     setEditing(null);
     setContent("");
+    setIsPublished(true);
     setDialogOpen(true);
   }
 
   function openEdit(memo: MemoAdmin) {
     setEditing(memo);
     setContent(memo.content);
+    setIsPublished(memo.is_published);
     setDialogOpen(true);
   }
 
@@ -324,11 +427,20 @@ export function AdminMemosView() {
     }
     try {
       if (editing) {
-        await updateMemo.mutateAsync({ id: editing.id, payload: { content: content.trim() } });
+        await updateMemo.mutateAsync({
+          id: editing.id,
+          payload: { content: content.trim(), is_published: isPublished },
+        });
         toast.add({ title: "闪念已更新", type: "success" });
       } else {
-        await createMemo.mutateAsync({ content: content.trim() });
-        toast.add({ title: "闪念已发布", type: "success" });
+        await createMemo.mutateAsync({
+          content: content.trim(),
+          is_published: isPublished,
+        });
+        toast.add({
+          title: isPublished ? "闪念已发布" : "闪念草稿已保存",
+          type: "success",
+        });
       }
       setDialogOpen(false);
     } catch (error) {
@@ -388,12 +500,40 @@ export function AdminMemosView() {
                 className="admin-glass-card flex items-start justify-between gap-4 rounded-2xl p-4 sm:p-5"
               >
                 <div className="flex min-w-0 flex-col gap-2">
-                  <p className="text-sm leading-relaxed whitespace-pre-wrap">{memo.content}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm leading-relaxed whitespace-pre-wrap">{memo.content}</p>
+                    {!memo.is_published ? <Badge variant="secondary">草稿</Badge> : null}
+                  </div>
                   <span className="text-xs text-muted-foreground">
                     {formatDateTime(memo.created_at)}
                   </span>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="预览闪念"
+                    title="预览草稿"
+                    render={
+                      <a
+                        href={`/preview/memo/${memo.id}?token=${memo.preview_token ?? ""}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      />
+                    }
+                    nativeButton={false}
+                  >
+                    <EyeIcon data-icon="inline-start" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="历史版本闪念"
+                    title="历史版本"
+                    onClick={() => setHistoryTarget(memo)}
+                  >
+                    <HistoryIcon data-icon="inline-start" />
+                  </Button>
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -439,13 +579,21 @@ export function AdminMemosView() {
                   autoFocus
                 />
               </Field>
+              <Field orientation="horizontal">
+                <Switch
+                  id="memo-published"
+                  checked={isPublished}
+                  onCheckedChange={(checked) => setIsPublished(Boolean(checked))}
+                />
+                <FieldLabel htmlFor="memo-published">发布（前台可见）</FieldLabel>
+              </Field>
             </FieldGroup>
             <DialogFooter className="mt-4">
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
                 取消
               </Button>
               <Button type="submit" disabled={createMemo.isPending || updateMemo.isPending}>
-                {editing ? "保存修改" : "发布闪念"}
+                {editing ? "保存修改" : isPublished ? "发布闪念" : "保存草稿"}
               </Button>
             </DialogFooter>
           </form>
@@ -460,6 +608,14 @@ export function AdminMemosView() {
         confirmLabel="删除"
         pending={deleteMemo.isPending}
         onConfirm={() => void handleDelete()}
+      />
+
+      <RevisionHistoryDialog
+        open={Boolean(historyTarget)}
+        onOpenChange={(open) => !open && setHistoryTarget(null)}
+        entityType="memo"
+        entityId={historyTarget?.id ?? null}
+        entityTitle={historyTarget?.content.slice(0, 20) ?? ""}
       />
     </>
   );

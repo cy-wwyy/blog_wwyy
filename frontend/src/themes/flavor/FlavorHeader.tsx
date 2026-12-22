@@ -7,6 +7,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import type { TranslationKey } from "@/lib/i18n/dictionaries";
+import { useTranslations } from "@/lib/i18n/client";
 import type { SiteConfigPublic } from "@/lib/public-api";
 
 import { ThemeToggle } from "../shared/ThemeToggle";
@@ -21,7 +23,7 @@ type SubKey = "blog" | "about";
 
 interface NavItem {
   href: string;
-  label: string;
+  labelKey: TranslationKey;
   sub?: SubKey;
   isActive: (pathname: string) => boolean;
 }
@@ -29,12 +31,12 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   {
     href: "/",
-    label: "首页",
+    labelKey: "nav.home",
     isActive: (pathname) => pathname === "/",
   },
   {
     href: "/post",
-    label: "博客",
+    labelKey: "nav.blog",
     sub: "blog",
     isActive: (pathname) =>
       ["/post", "/archives", "/categories", "/category", "/tags", "/tag"].some(
@@ -43,32 +45,27 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/memos",
-    label: "闪念",
+    labelKey: "nav.memos",
     isActive: (pathname) => pathname.startsWith("/memos"),
   },
   {
     href: "/footprints",
-    label: "足迹",
+    labelKey: "nav.footprints",
     isActive: (pathname) => pathname.startsWith("/footprints"),
   },
   {
     href: "/albums",
-    label: "相册",
+    labelKey: "nav.albums",
     isActive: (pathname) => pathname.startsWith("/albums"),
   },
   {
     href: "/shelf",
-    label: "书影",
+    labelKey: "nav.shelf",
     isActive: (pathname) => pathname.startsWith("/shelf"),
   },
   {
-    href: "/links",
-    label: "友链",
-    isActive: (pathname) => pathname.startsWith("/links"),
-  },
-  {
     href: "/about",
-    label: "关于",
+    labelKey: "nav.about",
     sub: "about",
     isActive: (pathname) =>
       pathname.startsWith("/about") || pathname.startsWith("/guestbook"),
@@ -107,6 +104,7 @@ export function FlavorHeader({
   tagCount: number;
 }) {
   const pathname = usePathname();
+  const t = useTranslations();
   const [openSub, setOpenSub] = useState<SubKey | null>(null);
   const [flyoutHeight, setFlyoutHeight] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -226,7 +224,7 @@ export function FlavorHeader({
         <div className="header-inner">
           <div className="top-bar">
             <div className="top-bar__left">
-              <Link href="/" className="site-avatar-link" aria-label="返回首页">
+              <Link href="/" className="site-avatar-link" aria-label={t("nav.backHome")}>
                 {avatar ? (
                   <img
                     className="site-avatar"
@@ -253,7 +251,7 @@ export function FlavorHeader({
               </Link>
             </div>
 
-            <nav className="top-bar__nav" aria-label="主导航">
+            <nav className="top-bar__nav" aria-label={t("nav.main")}>
               {NAV_ITEMS.map((item) => {
                 const active = item.isActive(pathname);
                 return (
@@ -270,10 +268,31 @@ export function FlavorHeader({
                     }}
                     onClick={(event) => onNavClick(event, item)}
                   >
-                    {item.label}
+                    {t(item.labelKey)}
                   </Link>
                 );
               })}
+              {(site.site.nav_links ?? []).map((link) =>
+                link.new_tab || /^https?:\/\//.test(link.href) ? (
+                  <a
+                    key={`custom-${link.href}-${link.label}`}
+                    href={link.href}
+                    className="nav-item"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {link.label}
+                  </a>
+                ) : (
+                  <Link
+                    key={`custom-${link.href}-${link.label}`}
+                    href={link.href}
+                    className="nav-item"
+                  >
+                    {link.label}
+                  </Link>
+                )
+              )}
             </nav>
 
             <div className="top-bar__right">
@@ -281,7 +300,7 @@ export function FlavorHeader({
               <button
                 type="button"
                 className="btn-icon search-btn"
-                aria-label="搜索"
+                aria-label={t("nav.searchArticles")}
                 onClick={() => setSearchOpen(true)}
               >
                 <svg
@@ -302,7 +321,7 @@ export function FlavorHeader({
               <button
                 type="button"
                 className="btn-icon btn-nav-toggle mobile-only"
-                aria-label="切换导航"
+                aria-label={t("nav.toggleNav")}
                 aria-expanded={menuOpen}
                 onClick={() => {
                   setMenuOpen((open) => !open);
@@ -332,31 +351,31 @@ export function FlavorHeader({
           className={`flyout__panel${openSub === "blog" ? " is-active" : ""}`}
         >
           <div className="flyout__inner">
-            <p className="flyout__label">博客</p>
+            <p className="flyout__label">{t("flyout.blog")}</p>
             <div className="flyout__grid">
               {[
                 {
                   href: "/post",
-                  name: "文章",
-                  desc: "按时间倒序的全部文章",
+                  name: t("flyout.articles"),
+                  desc: t("flyout.articlesDesc"),
                   internal: true,
                 },
                 {
                   href: "/archives",
-                  name: "归档",
-                  desc: "按年、按月翻阅写过的一切",
+                  name: t("flyout.archives"),
+                  desc: t("flyout.archivesDesc"),
                   internal: true,
                 },
                 {
                   href: "/categories",
-                  name: "分类",
-                  desc: `${categoryCount} 个分类，每类附最近三篇`,
+                  name: t("flyout.categories"),
+                  desc: t("flyout.categoriesDesc", { count: categoryCount }),
                   internal: true,
                 },
                 {
                   href: "/tags",
-                  name: "标签",
-                  desc: `${tagCount} 个标签，常写的排在前面`,
+                  name: t("flyout.tags"),
+                  desc: t("flyout.tagsDesc", { count: tagCount }),
                   internal: true,
                 },
               ].map((link, index) => (
@@ -383,33 +402,38 @@ export function FlavorHeader({
           className={`flyout__panel${openSub === "about" ? " is-active" : ""}`}
         >
           <div className="flyout__inner">
-            <p className="flyout__label">关于</p>
+            <p className="flyout__label">{t("flyout.about")}</p>
             <div className="flyout__grid">
               {[
                 {
                   href: "/about#关于我",
-                  name: "关于我",
-                  desc: "我是谁，在做什么",
+                  name: t("flyout.aboutMe"),
+                  desc: t("flyout.aboutMeDesc"),
                 },
                 {
                   href: "/about#关于博客",
-                  name: "关于博客",
-                  desc: "站点与它是怎么搭起来的",
+                  name: t("flyout.aboutBlog"),
+                  desc: t("flyout.aboutBlogDesc"),
                 },
                 {
                   href: "/about#正在做的事",
-                  name: "正在做的事",
-                  desc: "最近在忙的项目",
+                  name: t("flyout.doing"),
+                  desc: t("flyout.doingDesc"),
                 },
                 {
                   href: "/about#订阅本站",
-                  name: "订阅本站",
-                  desc: "RSS 订阅，新文章不错过",
+                  name: t("flyout.subscribeSite"),
+                  desc: t("flyout.subscribeSiteDesc"),
+                },
+                {
+                  href: "/subscribe",
+                  name: t("flyout.emailSubscribe"),
+                  desc: t("flyout.emailSubscribeDesc"),
                 },
                 {
                   href: "/guestbook",
-                  name: "留言板",
-                  desc: "留下你的问候与足迹",
+                  name: t("flyout.guestbook"),
+                  desc: t("flyout.guestbookDesc"),
                 },
               ].map((link) => (
                 <Link
@@ -432,7 +456,7 @@ export function FlavorHeader({
                   onClick={() => setOpenSub(null)}
                 >
                   <span className="flyout__name">GitHub</span>
-                  <span className="flyout__desc">代码与开源项目</span>
+                  <span className="flyout__desc">{t("flyout.githubDesc")}</span>
                   <ArrowIcon className="flyout__arrow" />
                 </a>
               ) : null}
@@ -445,7 +469,7 @@ export function FlavorHeader({
                   onClick={() => setOpenSub(null)}
                 >
                   <span className="flyout__name">X</span>
-                  <span className="flyout__desc">短想法与动态</span>
+                  <span className="flyout__desc">{t("flyout.xDesc")}</span>
                   <ArrowIcon className="flyout__arrow" />
                 </a>
               ) : null}
@@ -457,8 +481,8 @@ export function FlavorHeader({
                   className="flyout__link"
                   onClick={() => setOpenSub(null)}
                 >
-                  <span className="flyout__name">哔哩哔哩</span>
-                  <span className="flyout__desc">视频与日常记录</span>
+                  <span className="flyout__name">{t("flyout.bilibili")}</span>
+                  <span className="flyout__desc">{t("flyout.bilibiliDesc")}</span>
                   <ArrowIcon className="flyout__arrow" />
                 </a>
               ) : null}
@@ -467,8 +491,8 @@ export function FlavorHeader({
                 className="flyout__link"
                 onClick={() => setOpenSub(null)}
               >
-                <span className="flyout__name">RSS 订阅</span>
-                <span className="flyout__desc">用阅读器订阅本站更新</span>
+                <span className="flyout__name">{t("flyout.rss")}</span>
+                <span className="flyout__desc">{t("flyout.rssDesc")}</span>
                 <ArrowIcon className="flyout__arrow" />
               </a>
             </div>
@@ -495,7 +519,7 @@ export function FlavorHeader({
                   setSheetSub(item.sub ?? null);
                 }}
               >
-                {item.label}
+                {t(item.labelKey)}
               </button>
             ) : (
               <Link
@@ -504,7 +528,30 @@ export function FlavorHeader({
                 className="sheet__row"
                 onClick={() => setMenuOpen(false)}
               >
-                {item.label}
+                {t(item.labelKey)}
+              </Link>
+            )
+          )}
+          {(site.site.nav_links ?? []).map((link) =>
+            link.new_tab || /^https?:\/\//.test(link.href) ? (
+              <a
+                key={`sheet-custom-${link.href}-${link.label}`}
+                href={link.href}
+                className="sheet__row"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setMenuOpen(false)}
+              >
+                {link.label}
+              </a>
+            ) : (
+              <Link
+                key={`sheet-custom-${link.href}-${link.label}`}
+                href={link.href}
+                className="sheet__row"
+                onClick={() => setMenuOpen(false)}
+              >
+                {link.label}
               </Link>
             )
           )}
@@ -516,7 +563,7 @@ export function FlavorHeader({
               setSearchOpen(true);
             }}
           >
-            搜索
+            {t("nav.search")}
           </button>
         </div>
 
@@ -528,14 +575,14 @@ export function FlavorHeader({
             className="sheet__back"
             onClick={() => setSheetSub(null)}
           >
-            返回
+            {t("nav.back")}
           </button>
-          <p className="sheet__label">博客</p>
+          <p className="sheet__label">{t("flyout.blog")}</p>
           {[
-            { href: "/post", label: "文章" },
-            { href: "/archives", label: "归档" },
-            { href: "/categories", label: "分类" },
-            { href: "/tags", label: "标签" },
+            { href: "/post", label: t("flyout.articles") },
+            { href: "/archives", label: t("flyout.archives") },
+            { href: "/categories", label: t("flyout.categories") },
+            { href: "/tags", label: t("flyout.tags") },
           ].map((link) => (
             <Link
               key={link.href}
@@ -556,32 +603,32 @@ export function FlavorHeader({
             className="sheet__back"
             onClick={() => setSheetSub(null)}
           >
-            返回
+            {t("nav.back")}
           </button>
-          <p className="sheet__label">关于</p>
+          <p className="sheet__label">{t("flyout.about")}</p>
           <Link href="/about" className="sheet__row" onClick={() => setMenuOpen(false)}>
-            关于我
+            {t("flyout.aboutMe")}
           </Link>
           <Link
             href="/about#关于博客"
             className="sheet__row"
             onClick={() => setMenuOpen(false)}
           >
-            关于博客
+            {t("flyout.aboutBlog")}
           </Link>
           <Link
             href="/about#正在做的事"
             className="sheet__row"
             onClick={() => setMenuOpen(false)}
           >
-            正在做的事
+            {t("flyout.doing")}
           </Link>
           <Link
             href="/guestbook"
             className="sheet__row"
             onClick={() => setMenuOpen(false)}
           >
-            留言板
+            {t("flyout.guestbook")}
           </Link>
           {site.social.github_url ? (
             <a
@@ -613,11 +660,11 @@ export function FlavorHeader({
               className="sheet__row"
               onClick={() => setMenuOpen(false)}
             >
-              哔哩哔哩
+              {t("flyout.bilibili")}
             </a>
           ) : null}
           <a href="/feed.xml" className="sheet__row" onClick={() => setMenuOpen(false)}>
-            RSS 订阅
+            {t("flyout.rss")}
           </a>
         </div>
       </div>

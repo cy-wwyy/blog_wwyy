@@ -113,6 +113,10 @@ interface FormSnapshotFields {
   publishedAt: string;
   tagIds: string[];
   coverId: string | null;
+  seoTitle: string;
+  seoDescription: string;
+  canonicalUrl: string;
+  noindex: boolean;
 }
 
 interface NewDraftBackup extends Omit<FormSnapshotFields, "coverId"> {
@@ -134,6 +138,10 @@ const EMPTY_FORM_SNAPSHOT = formSnapshotOf({
   publishedAt: "",
   tagIds: [],
   coverId: null,
+  seoTitle: "",
+  seoDescription: "",
+  canonicalUrl: "",
+  noindex: false,
 });
 
 function summarizeMarkdown(markdown: string, limit = 120): string {
@@ -205,6 +213,10 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [summary, setSummary] = useState("");
+  const [seoTitle, setSeoTitle] = useState("");
+  const [seoDescription, setSeoDescription] = useState("");
+  const [canonicalUrl, setCanonicalUrl] = useState("");
+  const [noindex, setNoindex] = useState(false);
   const [initialContent, setInitialContent] = useState("");
   const [latestMarkdown, setLatestMarkdown] = useState("");
   const [contentDirty, setContentDirty] = useState(false);
@@ -243,9 +255,17 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     const nextTagIds = data.tags.map((tag) => tag.id);
     const nextCoverId = data.cover_media_id ?? null;
     const nextSummary = data.summary ?? "";
+    const nextSeoTitle = data.seo_title ?? "";
+    const nextSeoDescription = data.seo_description ?? "";
+    const nextCanonicalUrl = data.canonical_url ?? "";
+    const nextNoindex = data.noindex ?? false;
     setTitle(data.title);
     setSlug(data.slug);
     setSummary(nextSummary);
+    setSeoTitle(nextSeoTitle);
+    setSeoDescription(nextSeoDescription);
+    setCanonicalUrl(nextCanonicalUrl);
+    setNoindex(nextNoindex);
     setInitialContent(data.content);
     setLatestMarkdown(data.content);
     setContentDirty(false);
@@ -274,6 +294,10 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
         publishedAt: nextPublishedAt,
         tagIds: nextTagIds,
         coverId: nextCoverId,
+        seoTitle: nextSeoTitle,
+        seoDescription: nextSeoDescription,
+        canonicalUrl: nextCanonicalUrl,
+        noindex: nextNoindex,
       })
     );
     setReady(true);
@@ -309,6 +333,14 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
             setTitle(draftTitle);
             setSlug(typeof draft.slug === "string" ? draft.slug : "");
             setSummary(typeof draft.summary === "string" ? draft.summary : "");
+            setSeoTitle(typeof draft.seoTitle === "string" ? draft.seoTitle : "");
+            setSeoDescription(
+              typeof draft.seoDescription === "string" ? draft.seoDescription : ""
+            );
+            setCanonicalUrl(
+              typeof draft.canonicalUrl === "string" ? draft.canonicalUrl : ""
+            );
+            setNoindex(Boolean(draft.noindex));
             setStatus(restoredStatus);
             setVisibility(restoredVisibility);
             setIsPinned(Boolean(draft.isPinned));
@@ -379,6 +411,10 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
         publishedAt: publishedAtInput,
         tagIds,
         coverId,
+        seoTitle,
+        seoDescription,
+        canonicalUrl,
+        noindex,
       }),
     [
       title,
@@ -391,6 +427,10 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
       publishedAtInput,
       tagIds,
       coverId,
+      seoTitle,
+      seoDescription,
+      canonicalUrl,
+      noindex,
     ]
   );
   const isDirty = ready && (contentDirty || formSnapshot !== savedSnapshot);
@@ -451,6 +491,10 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
           categoryId,
           publishedAt: publishedAtInput,
           tagIds,
+          seoTitle,
+          seoDescription,
+          canonicalUrl,
+          noindex,
         };
         window.localStorage.setItem(
           NEW_DRAFT_STORAGE_KEY,
@@ -475,6 +519,10 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     publishedAtInput,
     tagIds,
     coverId,
+    seoTitle,
+    seoDescription,
+    canonicalUrl,
+    noindex,
   ]);
 
   // Auto-save existing draft posts after edits settle. Published posts are
@@ -502,6 +550,10 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
         published_at: shanghaiInputToIso(publishedAtInput),
         tag_ids: tagIds,
         cover_media_id: coverId,
+        seo_title: seoTitle.trim() || null,
+        seo_description: seoDescription.trim() || null,
+        canonical_url: canonicalUrl.trim() || null,
+        noindex,
       };
       void updatePostAsync(payload)
         .then((updated) => {
@@ -518,6 +570,10 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
               publishedAt: publishedAtInput,
               tagIds,
               coverId,
+              seoTitle,
+              seoDescription,
+              canonicalUrl,
+              noindex,
             })
           );
           if (contentVersionRef.current === versionAtSave) {
@@ -554,6 +610,10 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
     publishedAtInput,
     tagIds,
     coverId,
+    seoTitle,
+    seoDescription,
+    canonicalUrl,
+    noindex,
     latestMarkdown,
     saving,
     autosaving,
@@ -600,6 +660,10 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
       published_at: shanghaiInputToIso(publishedAtInput),
       tag_ids: tagIds,
       cover_media_id: coverId,
+      seo_title: seoTitle.trim() || null,
+      seo_description: seoDescription.trim() || null,
+      canonical_url: canonicalUrl.trim() || null,
+      noindex,
     };
     const passwordField = removePassword
       ? { password: "" }
@@ -633,6 +697,10 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
             publishedAt: nextPublishedAt,
             tagIds,
             coverId,
+            seoTitle,
+            seoDescription,
+            canonicalUrl,
+            noindex,
           })
         );
         if (contentVersionRef.current === versionAtSave) {
@@ -1241,6 +1309,50 @@ export function PostEditorScreen({ postId }: { postId?: string }) {
                   rows={4}
                   placeholder="留空时前台列表会从正文自动提取摘要"
                 />
+              </section>
+
+              <section className="admin-glass-card rounded-2xl p-4 sm:p-5">
+                <h3 className="mb-3 text-sm font-semibold">SEO 设置</h3>
+                <FieldGroup>
+                  <Field>
+                    <FieldLabel htmlFor="post-seo-title">SEO 标题</FieldLabel>
+                    <Input
+                      id="post-seo-title"
+                      value={seoTitle}
+                      onChange={(event) => setSeoTitle(event.target.value)}
+                      maxLength={200}
+                      placeholder="留空使用文章标题"
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="post-seo-description">SEO 描述</FieldLabel>
+                    <Textarea
+                      id="post-seo-description"
+                      value={seoDescription}
+                      onChange={(event) => setSeoDescription(event.target.value)}
+                      rows={3}
+                      placeholder="用于搜索引擎与社交分享的描述，留空使用摘要"
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="post-canonical">规范链接（canonical）</FieldLabel>
+                    <Input
+                      id="post-canonical"
+                      value={canonicalUrl}
+                      onChange={(event) => setCanonicalUrl(event.target.value)}
+                      maxLength={500}
+                      placeholder="如 https://example.com/post/... 或 /post/..."
+                    />
+                  </Field>
+                  <Field orientation="horizontal" className="items-center">
+                    <Switch
+                      id="post-noindex"
+                      checked={noindex}
+                      onCheckedChange={(checked) => setNoindex(Boolean(checked))}
+                    />
+                    <FieldLabel htmlFor="post-noindex">禁止搜索引擎索引（noindex）</FieldLabel>
+                  </Field>
+                </FieldGroup>
               </section>
             </div>
           </div>

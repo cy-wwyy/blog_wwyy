@@ -45,3 +45,30 @@ def preview_token(post_id: uuid.UUID) -> str:
 
 def verify_preview_token(post_id: uuid.UUID, token: str) -> bool:
     return hmac.compare_digest(preview_token(post_id), token.strip())
+
+
+def comment_delete_token(comment_id: uuid.UUID) -> str:
+    """Unguessable token allowing the commenter to delete their own comment."""
+    return hmac.new(
+        settings.VISITOR_HASH_SALT.encode(),
+        f"comment-delete|{comment_id}".encode(),
+        hashlib.sha256,
+    ).hexdigest()[:32]
+
+
+def verify_comment_delete_token(comment_id: uuid.UUID, token: str) -> bool:
+    return hmac.compare_digest(comment_delete_token(comment_id), token.strip())
+
+
+def subscriber_token(subscriber_id: uuid.UUID, purpose: str) -> str:
+    return hmac.new(
+        settings.VISITOR_HASH_SALT.encode(),
+        f"subscriber-{purpose}|{subscriber_id}".encode(),
+        hashlib.sha256,
+    ).hexdigest()[:32]
+
+
+def verify_subscriber_token(
+    subscriber_id: uuid.UUID, purpose: str, token: str
+) -> bool:
+    return hmac.compare_digest(subscriber_token(subscriber_id, purpose), token.strip())

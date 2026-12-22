@@ -7,33 +7,30 @@ import json
 import re
 import uuid
 import zipfile
-from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.encoders import jsonable_encoder
 from sqlmodel import col, select
 
 from app.api.deps import CurrentUser, SessionDep
+from app.core.backup import (
+    build_backup_data,
+    create_backup_snapshot,
+    import_backup_data,
+)
 from app.core.time import shanghai_today
 from app.models import (
-    Album,
-    AlbumPhoto,
+    BackupImportRequest,
+    BackupImportResponse,
+    BackupSnapshot,
+    BackupSnapshotListResponse,
+    BackupSnapshotPublic,
     Category,
-    Comment,
-    Footprint,
-    FootprintPhoto,
-    FriendLink,
-    GuestbookMessage,
-    Journey,
-    Media,
     Memo,
     Page,
     Post,
-    PostRevision,
     PostTag,
-    ShelfItem,
-    SiteSetting,
     Tag,
 )
 
@@ -59,53 +56,100 @@ def _yaml_str(value: str | None) -> str:
     return json.dumps(value or "", ensure_ascii=False)
 
 
+def _snapshot_public(snapshot: BackupSnapshot) -> BackupSnapshotPublic:
+    return BackupSnapshotPublic(
+        id=snapshot.id,
+        filename=snapshot.filename,
+        size_bytes=snapshot.size_bytes,
+        trigger=snapshot.trigger,
+        created_at=snapshot.created_at,
+    )
+
+
 @router.get("/export.json")
 def export_json(_current_user: CurrentUser, session: SessionDep) -> Response:
-    settings_rows = session.exec(select(SiteSetting)).all()
-    data = {
-        "exported_at": datetime.now(UTC).isoformat(),
-        "site_settings": {row.key: row.value for row in settings_rows},
-        "categories": [_row_dict(item) for item in session.exec(select(Category)).all()],
-        "tags": [_row_dict(item) for item in session.exec(select(Tag)).all()],
-        "posts": [
-            _row_dict(post, exclude={"password_hash"})
-            for post in session.exec(
-                select(Post).order_by(col(Post.published_at).nulls_last())
-            ).all()
-        ],
-        "post_tags": [_row_dict(item) for item in session.exec(select(PostTag)).all()],
-        "post_revisions": [
-            _row_dict(item) for item in session.exec(select(PostRevision)).all()
-        ],
-        "pages": [_row_dict(item) for item in session.exec(select(Page)).all()],
-        "memos": [_row_dict(item) for item in session.exec(select(Memo)).all()],
-        "shelf_items": [
-            _row_dict(item) for item in session.exec(select(ShelfItem)).all()
-        ],
-        "friend_links": [
-            _row_dict(item) for item in session.exec(select(FriendLink)).all()
-        ],
-        "comments": [_row_dict(item) for item in session.exec(select(Comment)).all()],
-        "guestbook_messages": [
-            _row_dict(item) for item in session.exec(select(GuestbookMessage)).all()
-        ],
-        "media": [_row_dict(item) for item in session.exec(select(Media)).all()],
-        "albums": [_row_dict(item) for item in session.exec(select(Album)).all()],
-        "album_photos": [
-            _row_dict(item) for item in session.exec(select(AlbumPhoto)).all()
-        ],
-        "journeys": [_row_dict(item) for item in session.exec(select(Journey)).all()],
-        "footprints": [_row_dict(item) for item in session.exec(select(Footprint)).all()],
-        "footprint_photos": [
-            _row_dict(item) for item in session.exec(select(FootprintPhoto)).all()
-        ],
-    }
+    data = build_backup_data(session)
     filename = f"blog-wwyy-backup-{shanghai_today().strftime('%Y%m%d')}.json"
     return Response(
         content=json.dumps(jsonable_encoder(data), ensure_ascii=False, indent=2),
         media_type="application/json; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.post("/import")
+def import_backup(
+    payload: BackupImportRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+) -> BackupImportResponse:
+    try:
+        imported = import_backup_data(
+            session,
+            payload.data,
+            mode=payload.mode,
+            current_user_id=current_user.id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=422, detail="导入失败，备份文件可能损坏或与当前版本不兼容"
+        ) from exc
+    return BackupImportResponse(mode=payload.mode, imported=imported)
+
+
+@router.get("/snapshots")
+def list_backup_snapshots(
+    _current_user: CurrentUser, session: SessionDep
+) -> BackupSnapshotListResponse:
+    rows = list(
+        session.exec(
+            select(BackupSnapshot).order_by(
+                col(BackupSnapshot.created_at).desc(),
+                col(BackupSnapshot.id).desc(),
+            )
+        ).all()
+    )
+    return BackupSnapshotListResponse(
+        items=[_snapshot_public(row) for row in rows], total=len(rows)
+    )
+
+
+@router.post("/snapshots", status_code=status.HTTP_201_CREATED)
+def create_snapshot_route(
+    _current_user: CurrentUser, session: SessionDep
+) -> BackupSnapshotPublic:
+    snapshot = create_backup_snapshot(session, trigger="manual")
+    return _snapshot_public(snapshot)
+
+
+@router.get("/snapshots/{snapshot_id}/download")
+def download_backup_snapshot(
+    snapshot_id: uuid.UUID, _current_user: CurrentUser, session: SessionDep
+) -> Response:
+    snapshot = session.get(BackupSnapshot, snapshot_id)
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="备份快照不存在")
+    content = json.dumps(snapshot.content, ensure_ascii=False, indent=2)
+    return Response(
+        content=content,
+        media_type="application/json; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{snapshot.filename}"'
+        },
+    )
+
+
+@router.delete("/snapshots/{snapshot_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_backup_snapshot(
+    snapshot_id: uuid.UUID, _current_user: CurrentUser, session: SessionDep
+) -> None:
+    snapshot = session.get(BackupSnapshot, snapshot_id)
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="备份快照不存在")
+    session.delete(snapshot)
+    session.commit()
 
 
 @router.get("/markdown.zip")

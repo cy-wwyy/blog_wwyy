@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
+
+import { reportClientError } from "@/lib/report-error";
 
 export default function GlobalError({
   error,
@@ -9,6 +12,10 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    reportClientError(error, "error-boundary");
+  }, [error]);
+
   return (
     <main className="site-error-page">
       <div className="site-error-card">

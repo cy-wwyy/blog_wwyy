@@ -132,7 +132,64 @@ export function ArticleEnhancer() {
     };
     document.addEventListener("click", onImageClick);
 
+    let cancelled = false;
+
+    const mathNodes = Array.from(
+      document.querySelectorAll<HTMLElement>(".article-content .math")
+    ).filter((node) => node.dataset.mathEnhanced !== "true");
+    if (mathNodes.length > 0) {
+      void import("katex")
+        .then(({ default: katex }) => {
+          if (cancelled) return;
+          mathNodes.forEach((node) => {
+            const tex = (node.textContent ?? "").trim();
+            if (!tex) return;
+            try {
+              node.innerHTML = katex.renderToString(tex, {
+                displayMode: node.classList.contains("block"),
+                throwOnError: false,
+                strict: "ignore",
+              });
+              node.dataset.mathEnhanced = "true";
+            } catch {
+              // Keep the raw TeX visible if rendering fails.
+            }
+          });
+        })
+        .catch(() => {
+          // KaTeX failed to load; raw TeX remains readable.
+        });
+    }
+
+    const mermaidNodes = Array.from(
+      document.querySelectorAll<HTMLElement>(".article-content .mermaid")
+    ).filter((node) => node.dataset.mermaidEnhanced !== "true");
+    if (mermaidNodes.length > 0) {
+      void import("mermaid")
+        .then(async ({ default: mermaid }) => {
+          if (cancelled) return;
+          const isDark = document.documentElement.dataset.mode !== "light";
+          mermaid.initialize({
+            startOnLoad: false,
+            securityLevel: "strict",
+            theme: isDark ? "dark" : "default",
+          });
+          try {
+            await mermaid.run({ nodes: mermaidNodes });
+          } catch {
+            // Leave the source visible if a diagram is malformed.
+          }
+          mermaidNodes.forEach((node) => {
+            node.dataset.mermaidEnhanced = "true";
+          });
+        })
+        .catch(() => {
+          // Mermaid failed to load; raw diagram source remains visible.
+        });
+    }
+
     return () => {
+      cancelled = true;
       document.removeEventListener("click", onImageClick);
       cleanups.forEach((cleanup) => cleanup());
     };

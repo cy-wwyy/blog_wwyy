@@ -6,6 +6,7 @@ import {
   ArchiveIcon,
   ChevronDownIcon,
   FootprintsIcon,
+  GlobeIcon,
   Grid2x2Icon,
   HomeIcon,
   ImagesIcon,
@@ -21,6 +22,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { useTranslations } from "@/lib/i18n/client";
+import type { TranslationKey } from "@/lib/i18n/dictionaries";
 import type { CategoryWithCount, SiteConfigPublic } from "@/lib/public-api";
 
 import { ThemeToggle } from "../shared/ThemeToggle";
@@ -35,7 +38,7 @@ type SubKey = "about" | "categories";
 
 interface NavItem {
   href: string;
-  label: string;
+  labelKey: TranslationKey;
   icon: LucideIcon;
   isActive: (pathname: string) => boolean;
   sub?: SubKey;
@@ -46,28 +49,28 @@ interface CategoryNode extends CategoryWithCount {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "首页", icon: HomeIcon, isActive: (p) => p === "/" },
+  { href: "/", labelKey: "nav.home", icon: HomeIcon, isActive: (p) => p === "/" },
   {
     href: "/footprints",
-    label: "足迹",
+    labelKey: "nav.footprints",
     icon: FootprintsIcon,
     isActive: (p) => p === "/footprints" || p.startsWith("/footprints/"),
   },
   {
     href: "/albums",
-    label: "相册",
+    labelKey: "nav.albums",
     icon: ImagesIcon,
     isActive: (p) => p === "/albums" || p.startsWith("/albums/"),
   },
   {
     href: "/archives",
-    label: "归档",
+    labelKey: "nav.archives",
     icon: ArchiveIcon,
     isActive: (p) => p.startsWith("/archives"),
   },
   {
     href: "/about",
-    label: "关于",
+    labelKey: "nav.about",
     icon: InfoIcon,
     isActive: (p) =>
       p.startsWith("/about") || p.startsWith("/memos") || p.startsWith("/guestbook"),
@@ -75,17 +78,17 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/categories",
-    label: "分类",
+    labelKey: "nav.categories",
     icon: Grid2x2Icon,
     isActive: (p) => p === "/categories" || p.startsWith("/category/"),
     sub: "categories",
   },
 ];
 
-const ABOUT_LINKS = [
-  { href: "/about", label: "关于我" },
-  { href: "/memos", label: "闪念" },
-  { href: "/guestbook", label: "留言板" },
+const ABOUT_LINKS: Array<{ href: string; labelKey: TranslationKey }> = [
+  { href: "/about", labelKey: "flyout.aboutMe" },
+  { href: "/memos", labelKey: "nav.memos" },
+  { href: "/guestbook", labelKey: "nav.guestbook" },
 ];
 
 function buildCategoryTree(categories: CategoryWithCount[]): CategoryNode[] {
@@ -135,6 +138,7 @@ export function HarmonyNav({
   authenticated: boolean;
 }) {
   const pathname = usePathname();
+  const t = useTranslations();
   const categoryTree = buildCategoryTree(categories);
   const activeSlug = activeCategorySlug(pathname);
 
@@ -247,7 +251,7 @@ export function HarmonyNav({
             <button
               type="button"
               className="hm-icon-btn hm-topbar__menu"
-              aria-label="打开导航"
+              aria-label={t("nav.openNav")}
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen(true)}
             >
@@ -267,11 +271,11 @@ export function HarmonyNav({
           <button
             type="button"
             className="hm-topbar__search"
-            aria-label="搜索文章"
+            aria-label={t("nav.searchArticles")}
             onClick={() => setSearchOpen(true)}
           >
             <SearchIcon aria-hidden="true" />
-            <span className="hm-topbar__search-label">搜索</span>
+            <span className="hm-topbar__search-label">{t("nav.search")}</span>
             <kbd className="hm-topbar__search-kbd">Ctrl K</kbd>
           </button>
 
@@ -280,8 +284,8 @@ export function HarmonyNav({
             <Link
               href={authenticated ? "/admin" : "/login"}
               className="hm-icon-btn"
-              aria-label={authenticated ? "进入后台" : "登录"}
-              title={authenticated ? "进入后台" : "登录"}
+              aria-label={authenticated ? t("nav.admin") : t("nav.login")}
+              title={authenticated ? t("nav.admin") : t("nav.login")}
             >
               <KeyRoundIcon aria-hidden="true" />
             </Link>
@@ -291,7 +295,7 @@ export function HarmonyNav({
 
       <aside
         className={`hm-sidenav${mobileOpen ? " is-open" : ""}`}
-        aria-label="侧边导航"
+        aria-label={t("nav.side")}
       >
         <div className="hm-sidenav__head">
           <Link
@@ -308,14 +312,14 @@ export function HarmonyNav({
           <button
             type="button"
             className="hm-icon-btn hm-sidenav__close"
-            aria-label="关闭导航"
+            aria-label={t("nav.closeNav")}
             onClick={closeMobile}
           >
             <XIcon />
           </button>
         </div>
 
-        <nav className="hm-snav" aria-label="主导航">
+        <nav className="hm-snav" aria-label={t("nav.main")}>
           <ul className="hm-snav__list">
             {NAV_ITEMS.map((item) => {
               const active = item.isActive(pathname);
@@ -334,7 +338,7 @@ export function HarmonyNav({
                       }
                     >
                       <Icon className="hm-snav-link__icon" aria-hidden="true" />
-                      <span className="hm-snav-link__label">{item.label}</span>
+                      <span className="hm-snav-link__label">{t(item.labelKey)}</span>
                       <ChevronDownIcon
                         className={`hm-snav-link__chevron${expanded ? " is-open" : ""}`}
                         aria-hidden="true"
@@ -346,7 +350,7 @@ export function HarmonyNav({
                           categoryTree.length > 0 ? (
                             renderCategoryNodes(categoryTree)
                           ) : (
-                            <span className="hm-snav-cat-empty">暂无分类</span>
+                            <span className="hm-snav-cat-empty">{t("nav.categoriesEmpty")}</span>
                           )
                         ) : (
                           <>
@@ -356,7 +360,7 @@ export function HarmonyNav({
                                 href={entry.href}
                                 onClick={closeMobile}
                               >
-                                {entry.label}
+                                {t(entry.labelKey)}
                               </Link>
                             ))}
                             {site.social.github_url ? (
@@ -386,12 +390,12 @@ export function HarmonyNav({
                                 rel="noopener noreferrer"
                                 onClick={closeMobile}
                               >
-                                哔哩哔哩
+                                {t("flyout.bilibili")}
                               </a>
                             ) : null}
                             {site.social.email ? (
                               <a href={`mailto:${site.social.email}`} onClick={closeMobile}>
-                                邮箱
+                                {t("nav.email")}
                               </a>
                             ) : null}
                           </>
@@ -411,8 +415,39 @@ export function HarmonyNav({
                     onClick={closeMobile}
                   >
                     <Icon className="hm-snav-link__icon" aria-hidden="true" />
-                    <span className="hm-snav-link__label">{item.label}</span>
+                    <span className="hm-snav-link__label">{t(item.labelKey)}</span>
                   </Link>
+                </li>
+              );
+            })}
+            {(site.site.nav_links ?? []).map((link) => {
+              const external = link.new_tab || /^https?:\/\//.test(link.href);
+              return (
+                <li
+                  key={`custom-${link.href}-${link.label}`}
+                  className="hm-snav__item"
+                >
+                  {external ? (
+                    <a
+                      href={link.href}
+                      className="hm-snav-link"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={closeMobile}
+                    >
+                      <GlobeIcon className="hm-snav-link__icon" aria-hidden="true" />
+                      <span className="hm-snav-link__label">{link.label}</span>
+                    </a>
+                  ) : (
+                    <Link
+                      href={link.href}
+                      className="hm-snav-link"
+                      onClick={closeMobile}
+                    >
+                      <GlobeIcon className="hm-snav-link__icon" aria-hidden="true" />
+                      <span className="hm-snav-link__label">{link.label}</span>
+                    </Link>
+                  )}
                 </li>
               );
             })}
@@ -424,7 +459,7 @@ export function HarmonyNav({
         <button
           type="button"
           className="hm-snav-backdrop"
-          aria-label="关闭导航"
+          aria-label={t("nav.closeNav")}
           tabIndex={-1}
           onClick={closeMobile}
         />

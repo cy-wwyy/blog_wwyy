@@ -12,6 +12,13 @@ export type SiteConfig = components["schemas"]["SiteConfig"];
 export type SocialLinks = components["schemas"]["SocialLinks"];
 export type AppearanceSettings = components["schemas"]["AppearanceSettings"];
 export type NotificationSettings = components["schemas"]["NotificationSettings"];
+export type AISettings = components["schemas"]["AISettings"];
+export type AIProviderConfig = components["schemas"]["AIProviderConfig"];
+export type AIModelConfig = components["schemas"]["AIModelConfig"];
+export type AISettingsFeatureConfig = components["schemas"]["AIFeatureConfig"];
+export type AIAssistantFeatures = components["schemas"]["AIAssistantFeatures"];
+export type AIKnowledgeBase = components["schemas"]["AIKnowledgeBase"];
+export type AIQaApp = components["schemas"]["AIQaApp"];
 export type UserPublic = components["schemas"]["UserPublic"];
 
 export const settingsKeys = {

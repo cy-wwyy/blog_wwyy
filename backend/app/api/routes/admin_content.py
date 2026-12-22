@@ -1,10 +1,9 @@
-"""Admin CRUD for standalone pages, memos, shelf items and friend links."""
+"""Admin CRUD for standalone pages, memos and shelf items."""
 
 from __future__ import annotations
 
 import uuid
 from typing import Annotated
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func
@@ -12,13 +11,15 @@ from sqlmodel import Session, col, select
 
 from app.api.deps import CurrentUser, SessionDep
 from app.core.media import media_url
+from app.core.revisions import (
+    delete_revisions,
+    prune_revisions,
+    record_revision_if_changed,
+    snapshot_of,
+)
+from app.core.security import preview_token
 from app.core.slugs import normalize_slug, slug_exists, unique_slug
 from app.models import (
-    FriendLink,
-    FriendLinkAdminRead,
-    FriendLinkCreate,
-    FriendLinkListResponse,
-    FriendLinkUpdate,
     Media,
     Memo,
     MemoAdminRead,
@@ -49,6 +50,11 @@ def _to_page_admin(page: Page) -> PageAdminRead:
         slug=page.slug,
         content=page.content,
         is_published=page.is_published,
+        seo_title=page.seo_title,
+        seo_description=page.seo_description,
+        canonical_url=page.canonical_url,
+        noindex=page.noindex,
+        preview_token=preview_token(page.id),
         created_at=page.created_at,
         updated_at=page.updated_at,
     )
@@ -58,6 +64,8 @@ def _to_memo_admin(memo: Memo) -> MemoAdminRead:
     return MemoAdminRead(
         id=memo.id,
         content=memo.content,
+        is_published=memo.is_published,
+        preview_token=preview_token(memo.id),
         created_at=memo.created_at,
         updated_at=memo.updated_at,
     )
@@ -118,6 +126,10 @@ def create_page(
         slug=slug,
         content=payload.content,
         is_published=payload.is_published,
+        seo_title=(payload.seo_title or "").strip() or None,
+        seo_description=(payload.seo_description or "").strip() or None,
+        canonical_url=(payload.canonical_url or "").strip() or None,
+        noindex=payload.noindex,
     )
     session.add(page)
     session.commit()
@@ -145,6 +157,7 @@ def update_page(
     page = session.get(Page, page_id)
     if page is None:
         raise HTTPException(status_code=404, detail="页面不存在")
+    before_snapshot = snapshot_of(session, "page", page)
     fields = payload.model_fields_set
     if "title" in fields and payload.title is not None:
         title = payload.title.strip()
@@ -159,9 +172,20 @@ def update_page(
         page.content = payload.content
     if "is_published" in fields and payload.is_published is not None:
         page.is_published = payload.is_published
+    if "seo_title" in fields:
+        page.seo_title = (payload.seo_title or "").strip() or None
+    if "seo_description" in fields:
+        page.seo_description = (payload.seo_description or "").strip() or None
+    if "canonical_url" in fields:
+        page.canonical_url = (payload.canonical_url or "").strip() or None
+    if "noindex" in fields and payload.noindex is not None:
+        page.noindex = payload.noindex
+    recorded = record_revision_if_changed(session, "page", page, before_snapshot)
     session.add(page)
     session.commit()
     session.refresh(page)
+    if recorded:
+        prune_revisions(session, "page", page_id)
     return _to_page_admin(page)
 
 
@@ -172,6 +196,7 @@ def delete_page(
     page = session.get(Page, page_id)
     if page is None:
         raise HTTPException(status_code=404, detail="页面不存在")
+    delete_revisions(session, "page", page_id)
     session.delete(page)
     session.commit()
 
@@ -206,7 +231,7 @@ def create_memo(
     content = payload.content.strip()
     if not content:
         raise HTTPException(status_code=422, detail="内容不能为空")
-    memo = Memo(content=content)
+    memo = Memo(content=content, is_published=payload.is_published)
     session.add(memo)
     session.commit()
     session.refresh(memo)
@@ -223,14 +248,21 @@ def update_memo(
     memo = session.get(Memo, memo_id)
     if memo is None:
         raise HTTPException(status_code=404, detail="闪念不存在")
-    if "content" in payload.model_fields_set and payload.content is not None:
+    before_snapshot = snapshot_of(session, "memo", memo)
+    fields = payload.model_fields_set
+    if "content" in fields and payload.content is not None:
         content = payload.content.strip()
         if not content:
             raise HTTPException(status_code=422, detail="内容不能为空")
         memo.content = content
+    if "is_published" in fields and payload.is_published is not None:
+        memo.is_published = payload.is_published
+    recorded = record_revision_if_changed(session, "memo", memo, before_snapshot)
     session.add(memo)
     session.commit()
     session.refresh(memo)
+    if recorded:
+        prune_revisions(session, "memo", memo_id)
     return _to_memo_admin(memo)
 
 
@@ -241,6 +273,7 @@ def delete_memo(
     memo = session.get(Memo, memo_id)
     if memo is None:
         raise HTTPException(status_code=404, detail="闪念不存在")
+    delete_revisions(session, "memo", memo_id)
     session.delete(memo)
     session.commit()
 
@@ -355,6 +388,7 @@ def update_shelf_item(
     item = session.get(ShelfItem, item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="条目不存在")
+    before_snapshot = snapshot_of(session, "shelf", item)
     fields = payload.model_fields_set
     if "title" in fields and payload.title is not None:
         title = payload.title.strip()
@@ -381,9 +415,12 @@ def update_shelf_item(
     )
     if "cover_media_id" in fields:
         item.cover_media_id = payload.cover_media_id
+    recorded = record_revision_if_changed(session, "shelf", item, before_snapshot)
     session.add(item)
     session.commit()
     session.refresh(item)
+    if recorded:
+        prune_revisions(session, "shelf", item_id)
     return _to_shelf_admin(item, cover)
 
 
@@ -394,112 +431,6 @@ def delete_shelf_item(
     item = session.get(ShelfItem, item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="条目不存在")
+    delete_revisions(session, "shelf", item_id)
     session.delete(item)
-    session.commit()
-
-
-def _validate_url(value: str, *, field: str, allow_relative: bool = False) -> str:
-    value = value.strip()
-    if allow_relative and value.startswith("/"):
-        return value
-    parsed = urlsplit(value)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise HTTPException(status_code=422, detail=f"{field}必须是 http(s) 链接")
-    return value
-
-
-def _to_link_admin(link: FriendLink) -> FriendLinkAdminRead:
-    return FriendLinkAdminRead(
-        id=link.id,
-        name=link.name,
-        url=link.url,
-        description=link.description,
-        avatar_url=link.avatar_url,
-        sort_order=link.sort_order,
-        is_active=link.is_active,
-        created_at=link.created_at,
-    )
-
-
-@router.get("/links")
-def list_links(_current_user: CurrentUser, session: SessionDep) -> FriendLinkListResponse:
-    links = session.exec(
-        select(FriendLink).order_by(col(FriendLink.sort_order), col(FriendLink.created_at))
-    ).all()
-    return FriendLinkListResponse(
-        items=[_to_link_admin(link) for link in links], total=len(links)
-    )
-
-
-@router.post("/links", status_code=status.HTTP_201_CREATED)
-def create_link(
-    payload: FriendLinkCreate, _current_user: CurrentUser, session: SessionDep
-) -> FriendLinkAdminRead:
-    name = payload.name.strip()
-    if not name:
-        raise HTTPException(status_code=422, detail="名称不能为空")
-    url = _validate_url(payload.url, field="网址")
-    avatar_url = (
-        _validate_url(payload.avatar_url, field="头像地址", allow_relative=True)
-        if payload.avatar_url
-        else None
-    )
-    link = FriendLink(
-        name=name,
-        url=url,
-        description=payload.description,
-        avatar_url=avatar_url,
-        sort_order=payload.sort_order,
-        is_active=payload.is_active,
-    )
-    session.add(link)
-    session.commit()
-    session.refresh(link)
-    return _to_link_admin(link)
-
-
-@router.patch("/links/{link_id}")
-def update_link(
-    link_id: uuid.UUID,
-    payload: FriendLinkUpdate,
-    _current_user: CurrentUser,
-    session: SessionDep,
-) -> FriendLinkAdminRead:
-    link = session.get(FriendLink, link_id)
-    if link is None:
-        raise HTTPException(status_code=404, detail="友链不存在")
-    fields = payload.model_fields_set
-    if "name" in fields and payload.name is not None:
-        name = payload.name.strip()
-        if not name:
-            raise HTTPException(status_code=422, detail="名称不能为空")
-        link.name = name
-    if "url" in fields and payload.url is not None:
-        link.url = _validate_url(payload.url, field="网址")
-    if "description" in fields:
-        link.description = payload.description
-    if "avatar_url" in fields:
-        link.avatar_url = (
-            _validate_url(payload.avatar_url, field="头像地址", allow_relative=True)
-            if payload.avatar_url
-            else None
-        )
-    if "sort_order" in fields and payload.sort_order is not None:
-        link.sort_order = payload.sort_order
-    if "is_active" in fields and payload.is_active is not None:
-        link.is_active = payload.is_active
-    session.add(link)
-    session.commit()
-    session.refresh(link)
-    return _to_link_admin(link)
-
-
-@router.delete("/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_link(
-    link_id: uuid.UUID, _current_user: CurrentUser, session: SessionDep
-) -> None:
-    link = session.get(FriendLink, link_id)
-    if link is None:
-        raise HTTPException(status_code=404, detail="友链不存在")
-    session.delete(link)
     session.commit()

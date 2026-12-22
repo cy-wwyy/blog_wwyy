@@ -9,13 +9,14 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
-from app.core.markdown import make_excerpt, reading_minutes
+from app.core.markdown import make_excerpt, reading_minutes, render_comment_markdown
 from app.core.media import media_thumbnail_url as build_thumbnail_url
 from app.core.media import media_url as build_media_url
 from app.core.security import hash_session_token, preview_token, verify_password
 from app.core.time import normalize_utc
 from app.models import (
     AdminSettingsPublic,
+    AISettings,
     Album,
     AlbumPhoto,
     AlbumPhotoPublic,
@@ -68,12 +69,20 @@ def authenticate(session: Session, *, username: str, password: str) -> User | No
 
 
 def create_session(
-    session: Session, *, user_id: uuid.UUID, token: str, expires_at: datetime
+    session: Session,
+    *,
+    user_id: uuid.UUID,
+    token: str,
+    expires_at: datetime,
+    user_agent: str | None = None,
+    ip: str | None = None,
 ) -> AuthSession:
     auth_session = AuthSession(
         user_id=user_id,
         token_hash=hash_session_token(token),
         expires_at=expires_at,
+        user_agent=(user_agent or None) and user_agent[:500],
+        ip=(ip or None) and ip[:100],
     )
     session.add(auth_session)
     session.commit()
@@ -202,6 +211,7 @@ SETTING_MODELS: dict[str, type[Any]] = {
     "social": SocialLinks,
     "appearance": AppearanceSettings,
     "notify": NotificationSettings,
+    "ai": AISettings,
 }
 
 
@@ -239,6 +249,7 @@ def _load_settings(session: Session) -> dict[str, Any]:
         "appearance": parse(AppearanceSettings, "appearance"),
         "author": author_public,
         "notifications": parse(NotificationSettings, "notify"),
+        "ai": parse(AISettings, "ai"),
     }
 
 
@@ -260,6 +271,7 @@ def get_admin_site_config(session: Session) -> AdminSettingsPublic:
         appearance=data["appearance"],
         author=data["author"],
         notifications=data["notifications"],
+        ai=data["ai"],
     )
 
 
@@ -390,6 +402,7 @@ def build_admin_post_item(post: Post, card: PostCardPublic) -> PostAdminListItem
         tags=card.tags,
         published_at=card.published_at,
         is_scheduled=is_scheduled,
+        deleted_at=post.deleted_at,
         created_at=post.created_at,
         updated_at=post.updated_at,
     )
@@ -409,12 +422,21 @@ def build_admin_post_detail(session: Session, post: Post) -> PostAdminDetail:
         content=post.content,
         category_id=post.category_id,
         cover_media_id=post.cover_media_id,
+        seo_title=post.seo_title,
+        seo_description=post.seo_description,
+        canonical_url=post.canonical_url,
+        noindex=post.noindex,
         preview_token=preview_token(post.id),
     )
 
 
 def record_post_view(
-    session: Session, post: Post, *, visitor: str, viewed_on: date
+    session: Session,
+    post: Post,
+    *,
+    visitor: str,
+    viewed_on: date,
+    referrer: str | None = None,
 ) -> tuple[bool, int]:
     """Count a view once per visitor/post/day; returns (counted, total_views)."""
     existing = session.exec(
@@ -427,7 +449,12 @@ def record_post_view(
     if existing is not None:
         return False, post.views
     session.add(
-        PostView(post_id=post.id, visitor_hash=visitor, viewed_on=viewed_on)
+        PostView(
+            post_id=post.id,
+            visitor_hash=visitor,
+            viewed_on=viewed_on,
+            referrer=referrer,
+        )
     )
     post.views += 1
     session.add(post)
@@ -528,6 +555,7 @@ def build_comment_tree(
             author_name=comment.author_name,
             author_website=comment.author_website,
             content=comment.content,
+            content_html=render_comment_markdown(comment.content),
             is_author=comment.is_author,
             like_count=like_counts.get(comment.id, 0),
             liked=comment.id in liked_ids,

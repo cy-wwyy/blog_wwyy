@@ -132,11 +132,11 @@ export function MediaPickerDialog({
                     onSelect(media);
                     onOpenChange(false);
                   }}
-                  title={media.original_name}
+                  title={media.alt_text || media.original_name}
                 >
                   <img
                     src={media.thumbnail_url ?? media.url}
-                    alt={media.original_name}
+                    alt={media.alt_text || media.original_name}
                     className="absolute inset-0 size-full object-cover"
                     loading="lazy"
                   />

@@ -6,6 +6,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   CheckIcon,
+  HistoryIcon,
   ImagePlusIcon,
   ImagesIcon,
   ListChecksIcon,
@@ -20,6 +21,7 @@ import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminPager, MediaPickerDialog } from "@/components/admin/media-picker-dialog";
 import { AdminPageActions } from "@/components/admin/page-actions";
+import { RevisionHistoryDialog } from "@/components/admin/revision-history-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -248,6 +250,7 @@ export function AdminAlbumsView() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<AlbumAdmin | null>(null);
   const [deleting, setDeleting] = useState<AlbumAdmin | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<AlbumAdmin | null>(null);
 
   function openCreate() {
     setEditing(null);
@@ -354,6 +357,15 @@ export function AdminAlbumsView() {
                     <Button
                       variant="ghost"
                       size="icon-sm"
+                      aria-label={`历史版本 ${album.title}`}
+                      title="历史版本"
+                      onClick={() => setHistoryTarget(album)}
+                    >
+                      <HistoryIcon data-icon="inline-start" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
                       aria-label={`编辑 ${album.title}`}
                       title="编辑"
                       onClick={() => openEdit(album)}
@@ -393,6 +405,14 @@ export function AdminAlbumsView() {
           ))}
         </div>
       )}
+
+      <RevisionHistoryDialog
+        open={Boolean(historyTarget)}
+        onOpenChange={(open) => !open && setHistoryTarget(null)}
+        entityType="album"
+        entityId={historyTarget?.id ?? null}
+        entityTitle={historyTarget?.title ?? ""}
+      />
 
       <AlbumFormDialog
         key={`album-form-${dialogOpen ? "open" : "closed"}-${editing?.id ?? "new"}`}

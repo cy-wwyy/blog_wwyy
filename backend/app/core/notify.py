@@ -118,3 +118,84 @@ def notify_new_message(
             ),
             daemon=True,
         ).start()
+
+
+def notify_subscription_confirm(
+    *, to_addr: str, confirm_url: str, unsubscribe_url: str
+) -> None:
+    """Send a double opt-in confirmation email to a new subscriber."""
+    body = (
+        "你好！\n\n"
+        "请点击下面的链接确认订阅本博客的新文章通知：\n\n"
+        f"{confirm_url}\n\n"
+        "如果这不是你本人的操作，请忽略此邮件。\n"
+        f"取消订阅：{unsubscribe_url}\n"
+    )
+    threading.Thread(
+        target=_run_safe,
+        args=(
+            "subscription-confirm-email",
+            _send_email,
+            to_addr,
+            "请确认订阅新文章通知",
+            body,
+        ),
+        daemon=True,
+    ).start()
+
+
+def notify_subscribers_new_post(
+    *,
+    post_title: str,
+    post_slug: str,
+    summary: str,
+    recipients: list[tuple[str, str]],
+) -> None:
+    """Email confirmed subscribers about a newly published post."""
+    if not recipients:
+        return
+    post_url = f"{settings.SITE_BASE_URL.rstrip('/')}/post/{post_slug}"
+    subject = f"新文章：{post_title}"
+
+    def _deliver() -> None:
+        for email, unsubscribe_url in recipients:
+            body = (
+                f"你好！\n\n"
+                f"本博客发布了新文章：《{post_title}》\n\n"
+                f"{summary}\n\n"
+                f"阅读全文：{post_url}\n\n"
+                f"不再接收：{unsubscribe_url}\n"
+            )
+            _run_safe("subscriber-new-post-email", _send_email, email, subject, body)
+
+    threading.Thread(target=_deliver, daemon=True).start()
+
+
+def notify_comment_reply(
+    *,
+    to_addr: str | None,
+    post_title: str,
+    post_slug: str,
+    reply_author: str,
+    reply_content: str,
+) -> None:
+    """Fire-and-forget email telling a commenter that the author replied."""
+    if not to_addr:
+        return
+    url = f"{settings.SITE_BASE_URL.rstrip('/')}/post/{post_slug}#comments"
+    body = (
+        f"{reply_author} 回复了你在《{post_title}》下的评论：\n\n"
+        f"{reply_content}\n\n"
+        f"查看：{url}\n"
+    )
+    threading.Thread(
+        target=_run_safe,
+        args=(
+            "comment-reply-email",
+            _send_email,
+            to_addr,
+            f"你在《{post_title}》下的评论收到了回复",
+            body,
+        ),
+        daemon=True,
+    ).start()

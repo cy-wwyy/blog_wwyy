@@ -8,6 +8,7 @@ import {
   type PostDetailPublic,
   type SiteConfigPublic,
 } from "@/lib/public-api";
+import { FEED_ALTERNATE_TYPES } from "@/lib/feeds";
 import { resolveTheme } from "@/themes/registry";
 
 export const instant = false;
@@ -26,30 +27,43 @@ export async function generateMetadata({
   const { slug } = await params;
   try {
     const { site, post } = await loadPost(slug);
-    const description = post.summary || site.site.description || site.site.subtitle;
-    const image = post.cover_url || site.site.hero_image_url || site.site.avatar_url;
+    const title = post.seo_title || post.title;
+    const description =
+      post.seo_description ||
+      post.summary ||
+      site.site.description ||
+      site.site.subtitle ||
+      "";
+    const canonical = post.canonical_url || `/post/${post.slug}`;
+    const ogImage = {
+      url: `/api/v1/public/og/post/${post.slug}.png`,
+      width: 1200,
+      height: 630,
+      alt: title,
+    };
     return {
-      title: post.title,
+      title,
       description,
       keywords: post.tags.map((tag) => tag.name),
+      robots: post.noindex ? { index: false, follow: true } : undefined,
       openGraph: {
         type: "article",
-        title: post.title,
+        title,
         description,
         url: `/post/${post.slug}`,
         publishedTime: post.published_at ?? undefined,
         modifiedTime: post.updated_at ?? undefined,
         authors: [site.author.display_name],
         tags: post.tags.map((tag) => tag.name),
-        images: image ? [image] : undefined,
+        images: [ogImage],
       },
       twitter: {
-        card: image ? "summary_large_image" : "summary",
-        title: post.title,
+        card: "summary_large_image",
+        title,
         description,
-        images: image ? [image] : undefined,
+        images: [ogImage.url],
       },
-      alternates: { canonical: `/post/${post.slug}` },
+      alternates: { canonical, types: FEED_ALTERNATE_TYPES },
     };
   } catch {
     return { title: "文章" };

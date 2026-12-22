@@ -12,6 +12,7 @@ from sqlmodel import col, select
 
 from app import crud
 from app.api.deps import CurrentUser, SessionDep
+from app.core.notify import notify_comment_reply
 from app.models import (
     Comment,
     CommentAdminListResponse,
@@ -21,6 +22,7 @@ from app.models import (
     CommentModerateRequest,
     CommentReplyRequest,
     CommentStatus,
+    Post,
 )
 
 router = APIRouter(prefix="/comments", tags=["admin-comments"])
@@ -157,6 +159,15 @@ def reply_to_comment(
     session.add(reply)
     session.commit()
     session.refresh(reply)
+    post = session.get(Post, parent.post_id)
+    if post is not None and parent.author_email and not parent.is_author:
+        notify_comment_reply(
+            to_addr=parent.author_email,
+            post_title=post.title,
+            post_slug=post.slug,
+            reply_author=reply.author_name,
+            reply_content=reply.content,
+        )
     return crud.build_admin_comments(session, [reply])[0]
 
 

@@ -15,15 +15,11 @@ export type MemoUpdate = components["schemas"]["MemoUpdate"];
 export type ShelfAdmin = components["schemas"]["ShelfItemAdminRead"];
 export type ShelfCreate = components["schemas"]["ShelfItemCreate"];
 export type ShelfUpdate = components["schemas"]["ShelfItemUpdate"];
-export type LinkAdmin = components["schemas"]["FriendLinkAdminRead"];
-export type LinkCreate = components["schemas"]["FriendLinkCreate"];
-export type LinkUpdate = components["schemas"]["FriendLinkUpdate"];
 
 const keys = {
   pages: ["admin-pages"] as const,
   memos: ["admin-memos"] as const,
   shelf: ["admin-shelf"] as const,
-  links: ["admin-links"] as const,
 };
 
 export function useAdminPages(page = 1) {
@@ -173,53 +169,5 @@ export function useDeleteShelf() {
       if (!result.response.ok) throw new Error("删除条目失败");
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.shelf }),
-  });
-}
-
-export function useAdminLinks() {
-  return useQuery({
-    queryKey: keys.links,
-    queryFn: async () => {
-      const result = await api.GET("/api/v1/links");
-      return ensureOk(result.response, result.data, result.error, "友链加载失败").items;
-    },
-  });
-}
-
-export function useCreateLink() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: LinkCreate) => {
-      const result = await api.POST("/api/v1/links", { body: payload });
-      return ensureOk(result.response, result.data, result.error, "添加友链失败");
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.links }),
-  });
-}
-
-export function useUpdateLink() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, payload }: { id: string; payload: LinkUpdate }) => {
-      const result = await api.PATCH("/api/v1/links/{link_id}", {
-        params: { path: { link_id: id } },
-        body: payload,
-      });
-      return ensureOk(result.response, result.data, result.error, "更新友链失败");
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.links }),
-  });
-}
-
-export function useDeleteLink() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: string) => {
-      const result = await api.DELETE("/api/v1/links/{link_id}", {
-        params: { path: { link_id: id } },
-      });
-      if (!result.response.ok) throw new Error("删除友链失败");
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.links }),
   });
 }

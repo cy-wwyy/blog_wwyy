@@ -8,6 +8,7 @@ import {
   type JourneyDetailPublic,
   type SiteConfigPublic,
 } from "@/lib/public-api";
+import { FEED_ALTERNATE_TYPES } from "@/lib/feeds";
 import { resolveTheme } from "@/themes/registry";
 
 export const instant = false;
@@ -27,7 +28,7 @@ export async function generateMetadata({
     return {
       title: data.title,
       description: data.description ?? `足迹「${data.title}」`,
-      alternates: { canonical: `/footprints/${data.slug}` },
+      alternates: { canonical: `/footprints/${data.slug}`, types: FEED_ALTERNATE_TYPES },
       openGraph: cover ? { images: [cover] } : undefined,
     };
   } catch {

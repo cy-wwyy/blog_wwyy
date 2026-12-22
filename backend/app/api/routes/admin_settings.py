@@ -18,7 +18,6 @@ from app.models import (
     Comment,
     CommentStatus,
     DailyViewStat,
-    FriendLink,
     Media,
     Memo,
     Notification,
@@ -77,7 +76,10 @@ def get_overview(_current_user: CurrentUser, session: SessionDep) -> OverviewRes
     )
     recent_posts = list(
         session.exec(
-            select(Post).order_by(col(Post.updated_at).desc()).limit(5)
+            select(Post)
+            .where(col(Post.deleted_at).is_(None))
+            .order_by(col(Post.updated_at).desc())
+            .limit(5)
         ).all()
     )
     unread_notifications = int(
@@ -118,12 +120,18 @@ def get_overview(_current_user: CurrentUser, session: SessionDep) -> OverviewRes
         ).one()
     )
     return OverviewResponse(
-        posts_total=_count(session, Post),
+        posts_total=_count(session, Post, col(Post.deleted_at).is_(None)),
         posts_published=_count(
-            session, Post, col(Post.status) == PostStatus.PUBLISHED.value
+            session,
+            Post,
+            col(Post.status) == PostStatus.PUBLISHED.value,
+            col(Post.deleted_at).is_(None),
         ),
         posts_draft=_count(
-            session, Post, col(Post.status) == PostStatus.DRAFT.value
+            session,
+            Post,
+            col(Post.status) == PostStatus.DRAFT.value,
+            col(Post.deleted_at).is_(None),
         ),
         categories=_count(session, Category),
         tags=_count(session, Tag),
@@ -137,7 +145,6 @@ def get_overview(_current_user: CurrentUser, session: SessionDep) -> OverviewRes
         pages=_count(session, Page),
         memos=_count(session, Memo),
         shelf_items=_count(session, ShelfItem),
-        friend_links=_count(session, FriendLink),
         total_views=total_views,
         views_today=daily_map.get(today, (0, 0))[0],
         visitors_today=daily_map.get(today, (0, 0))[1],

@@ -55,6 +55,7 @@ ADMIN_DATABASE_URL = _BASE_URL.set(database="postgres")
 # Environment variables override .env in pydantic-settings, so set this before
 # any app module imports app.core.config.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL.render_as_string(hide_password=False)
+os.environ["AUTO_BACKUP_ENABLED"] = "false"
 
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))

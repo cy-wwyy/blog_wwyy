@@ -9,7 +9,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
 
 export const THEME_LIST: ThemeDefinition[] = [flavorTheme, harmonyTheme];
 
-export const DEFAULT_THEME_ID: ThemeId = "flavor";
+export const DEFAULT_THEME_ID: ThemeId = "harmony";
 
 export function resolveTheme(themeId: string | undefined | null): ThemeDefinition {
   if (themeId && themeId in THEMES) {

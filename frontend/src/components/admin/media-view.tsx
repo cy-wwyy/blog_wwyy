@@ -6,7 +6,9 @@ import {
   CheckIcon,
   CopyIcon,
   ImageIcon,
+  SaveIcon,
   SearchIcon,
+  SparklesIcon,
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
@@ -33,6 +35,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -47,7 +50,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import {
   useAdminMedia,
+  useBatchDeleteMedia,
+  useCleanupUnusedMedia,
   useDeleteMedia,
+  useUpdateMediaMeta,
   useUploadMedia,
   type MediaItem,
   type MediaListOptions,
@@ -75,7 +81,12 @@ export function AdminMediaView() {
   const [sort, setSort] = useState<NonNullable<MediaListOptions["sort"]>>("newest");
   const [unusedOnly, setUnusedOnly] = useState(false);
   const [preview, setPreview] = useState<MediaItem | null>(null);
+  const [altText, setAltText] = useState("");
+  const [caption, setCaption] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState<MediaItem | null>(null);
+  const [batchDeleting, setBatchDeleting] = useState(false);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const mediaQuery = useAdminMedia(page, 24, {
@@ -85,6 +96,9 @@ export function AdminMediaView() {
   });
   const uploadMedia = useUploadMedia();
   const deleteMedia = useDeleteMedia();
+  const batchDeleteMedia = useBatchDeleteMedia();
+  const cleanupUnused = useCleanupUnusedMedia();
+  const updateMediaMeta = useUpdateMediaMeta();
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -135,13 +149,80 @@ export function AdminMediaView() {
       await deleteMedia.mutateAsync(deleting.id);
       toast.add({ title: "图片已删除", description: deleting.original_name, type: "success" });
       setDeleting(null);
+      setSelected((current) => {
+        const next = new Set(current);
+        next.delete(deleting.id);
+        return next;
+      });
       if (preview?.id === deleting.id) setPreview(null);
     } catch (error) {
       toast.add({ title: "删除失败", description: (error as Error).message, type: "error" });
     }
   }
 
+  function openPreview(media: MediaItem) {
+    setPreview(media);
+    setAltText(media.alt_text ?? "");
+    setCaption(media.caption ?? "");
+  }
+
+  function toggleSelected(id: string, checked: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  async function handleBatchDelete() {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    try {
+      const result = await batchDeleteMedia.mutateAsync(ids);
+      toast.add({ title: `已删除 ${result.deleted} 张图片`, type: "success" });
+      setSelected(new Set());
+      setBatchDeleting(false);
+    } catch (error) {
+      toast.add({ title: "批量删除失败", description: (error as Error).message, type: "error" });
+    }
+  }
+
+  async function handleCleanupUnused() {
+    try {
+      const result = await cleanupUnused.mutateAsync();
+      toast.add({ title: `已清理 ${result.deleted} 张未引用图片`, type: "success" });
+      setCleanupOpen(false);
+      setSelected(new Set());
+      setPage(1);
+    } catch (error) {
+      toast.add({ title: "清理失败", description: (error as Error).message, type: "error" });
+    }
+  }
+
+  async function handleSaveMeta() {
+    if (!preview) return;
+    try {
+      const updated = await updateMediaMeta.mutateAsync({
+        id: preview.id,
+        payload: {
+          alt_text: altText.trim() || null,
+          caption: caption.trim() || null,
+        },
+      });
+      setPreview(updated);
+      setAltText(updated.alt_text ?? "");
+      setCaption(updated.caption ?? "");
+      toast.add({ title: "图片信息已保存", type: "success" });
+    } catch (error) {
+      toast.add({ title: "保存失败", description: (error as Error).message, type: "error" });
+    }
+  }
+
   const data = mediaQuery.data;
+  const allSelected =
+    Boolean(data?.items.length) &&
+    (data?.items ?? []).every((item) => selected.has(item.id));
 
   return (
     <>
@@ -154,6 +235,14 @@ export function AdminMediaView() {
           className="hidden"
           onChange={(event) => void handleUpload(event.target.files)}
         />
+        <Button
+          variant="outline"
+          disabled={cleanupUnused.isPending}
+          onClick={() => setCleanupOpen(true)}
+        >
+          <SparklesIcon data-icon="inline-start" />
+          清理未引用
+        </Button>
         <Button disabled={uploading} onClick={() => inputRef.current?.click()}>
           {uploading ? <Spinner data-icon="inline-start" /> : <UploadIcon data-icon="inline-start" />}
           上传图片
@@ -230,16 +319,73 @@ export function AdminMediaView() {
         </section>
       ) : (
         <>
+          <section className="admin-glass-card flex flex-wrap items-center gap-3 rounded-2xl p-3">
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+              <Checkbox
+                checked={allSelected}
+                onCheckedChange={(checked) => {
+                  if (checked) {
+                    setSelected((current) => {
+                      const next = new Set(current);
+                      data.items.forEach((item) => next.add(item.id));
+                      return next;
+                    });
+                  } else {
+                    setSelected((current) => {
+                      const next = new Set(current);
+                      data.items.forEach((item) => next.delete(item.id));
+                      return next;
+                    });
+                  }
+                }}
+                aria-label="全选当前页"
+              />
+              全选当前页
+            </label>
+            {selected.size > 0 ? (
+              <>
+                <span className="text-sm text-muted-foreground">
+                  已选 {selected.size} 张
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() => setBatchDeleting(true)}
+                >
+                  <Trash2Icon data-icon="inline-start" />
+                  批量删除
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+                  取消选择
+                </Button>
+              </>
+            ) : null}
+          </section>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {data.items.map((media) => (
               <article
                 key={media.id}
-                className="admin-glass-card group relative flex flex-col overflow-hidden rounded-2xl"
+                className={`admin-glass-card group relative flex flex-col overflow-hidden rounded-2xl ${
+                  selected.has(media.id) ? "ring-2 ring-primary" : ""
+                }`}
               >
+                <div
+                  className="absolute top-2 right-2 z-10 rounded-md bg-background/90 p-1 shadow-sm"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <Checkbox
+                    checked={selected.has(media.id)}
+                    onCheckedChange={(checked) =>
+                      toggleSelected(media.id, Boolean(checked))
+                    }
+                    aria-label={`选择 ${media.original_name}`}
+                  />
+                </div>
                 <button
                   type="button"
                   className="relative aspect-[4/3] w-full shrink-0 overflow-hidden bg-muted"
-                  onClick={() => setPreview(media)}
+                  onClick={() => openPreview(media)}
                   aria-label={`预览 ${media.original_name}`}
                 >
                   <img
@@ -332,6 +478,38 @@ export function AdminMediaView() {
                   复制地址
                 </Button>
               </div>
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="media-alt">替代文本（alt）</FieldLabel>
+                  <Input
+                    id="media-alt"
+                    value={altText}
+                    onChange={(event) => setAltText(event.target.value)}
+                    maxLength={255}
+                    placeholder="描述图片内容，用于无障碍与插入正文时的默认 alt"
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="media-caption">图片说明</FieldLabel>
+                  <Input
+                    id="media-caption"
+                    value={caption}
+                    onChange={(event) => setCaption(event.target.value)}
+                    maxLength={500}
+                    placeholder="插入正文时作为图片标题（图注）"
+                  />
+                </Field>
+              </FieldGroup>
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  disabled={updateMediaMeta.isPending}
+                  onClick={() => void handleSaveMeta()}
+                >
+                  <SaveIcon data-icon="inline-start" />
+                  保存图片信息
+                </Button>
+              </div>
             </div>
           ) : null}
         </DialogContent>
@@ -345,6 +523,26 @@ export function AdminMediaView() {
         confirmLabel="删除图片"
         pending={deleteMedia.isPending}
         onConfirm={() => void handleDelete()}
+      />
+
+      <ConfirmDialog
+        open={batchDeleting}
+        onOpenChange={setBatchDeleting}
+        title="批量删除图片"
+        description={`确定删除选中的 ${selected.size} 张图片吗？作为封面的引用会被清空，文件无法恢复。`}
+        confirmLabel="批量删除"
+        pending={batchDeleteMedia.isPending}
+        onConfirm={() => void handleBatchDelete()}
+      />
+
+      <ConfirmDialog
+        open={cleanupOpen}
+        onOpenChange={setCleanupOpen}
+        title="清理未引用图片"
+        description="将删除媒体库中所有未被文章、页面、封面、相册、足迹或站点设置引用的图片，文件无法恢复。"
+        confirmLabel="清理未引用"
+        pending={cleanupUnused.isPending}
+        onConfirm={() => void handleCleanupUnused()}
       />
     </>
   );

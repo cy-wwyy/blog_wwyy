@@ -193,8 +193,14 @@ export async function HarmonySidebar({
           <Link href="/albums" className="hm-mini-link">
             相册
           </Link>
+          <Link href="/read-later" className="hm-mini-link">
+            稍后读
+          </Link>
           <Link href="/guestbook" className="hm-mini-link">
             留言板
+          </Link>
+          <Link href="/subscribe" className="hm-mini-link">
+            邮件订阅
           </Link>
           <a href="/feed.xml" className="hm-mini-link">
             RSS

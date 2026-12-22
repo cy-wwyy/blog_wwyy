@@ -22,6 +22,8 @@ export interface PostListParams {
   tagId?: string;
   q?: string;
   pinned?: boolean;
+  deleted?: boolean;
+  scheduled?: boolean;
   sort?: "updated" | "published" | "created" | "views";
 }
 
@@ -46,6 +48,8 @@ export function useAdminPosts(params: PostListParams) {
             tag_id: params.tagId || undefined,
             q: params.q || undefined,
             pinned: params.pinned,
+            deleted: params.deleted || undefined,
+            scheduled: params.scheduled,
             sort: params.sort,
           },
         },
@@ -116,6 +120,86 @@ export function useDeletePost() {
   });
 }
 
+export function useDeletePostPermanently() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const result = await api.DELETE("/api/v1/posts/{post_id}", {
+        params: { path: { post_id: id }, query: { permanent: true } },
+      });
+      if (!result.response.ok) throw new Error("彻底删除文章失败");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: postKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+}
+
+export function useRestorePost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const result = await api.POST("/api/v1/posts/{post_id}/restore", {
+        params: { path: { post_id: id } },
+      });
+      return ensureOk(result.response, result.data, result.error, "恢复文章失败");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: postKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+}
+
+export function useEmptyTrash() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const result = await api.POST("/api/v1/posts/trash/empty");
+      return ensureOk(result.response, result.data, result.error, "清空回收站失败");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: postKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+}
+
+export function usePublishPostNow() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const result = await api.POST("/api/v1/posts/{post_id}/publish-now", {
+        params: { path: { post_id: id } },
+      });
+      return ensureOk(result.response, result.data, result.error, "立即发布失败");
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(postKeys.detail(data.id), data);
+      queryClient.invalidateQueries({ queryKey: postKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+}
+
+export function useCancelPostSchedule() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const result = await api.POST("/api/v1/posts/{post_id}/cancel-schedule", {
+        params: { path: { post_id: id } },
+      });
+      return ensureOk(result.response, result.data, result.error, "取消定时失败");
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(postKeys.detail(data.id), data);
+      queryClient.invalidateQueries({ queryKey: postKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+}
+
 export function useSetPostStatus() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -147,7 +231,7 @@ export function useBatchPosts() {
       action,
     }: {
       ids: string[];
-      action: "publish" | "draft" | "delete";
+      action: "publish" | "draft" | "delete" | "restore" | "permanent_delete";
     }) => {
       const result = await api.POST("/api/v1/posts/batch", {
         body: { ids, action },

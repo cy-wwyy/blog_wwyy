@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 
 import { getHome, getSiteConfig } from "@/lib/public-api";
+import { FEED_ALTERNATE_TYPES } from "@/lib/feeds";
 import { resolveTheme } from "@/themes/registry";
 
 export const metadata: Metadata = {
-  alternates: { canonical: "/" },
+  alternates: { canonical: "/", types: FEED_ALTERNATE_TYPES },
 };
 
 export const instant = false;

@@ -24,7 +24,6 @@ import type {
   FootprintJourneyPageProps,
   FootprintsPageProps,
   GuestbookPageProps,
-  LinksPageProps,
   MemosPageProps,
   PageViewProps,
   PostListPageProps,
@@ -354,57 +353,6 @@ export function FlavorMemos({ data }: MemosPageProps) {
   );
 }
 
-export function FlavorLinks({ data }: LinksPageProps) {
-  return (
-    <div className="page-container">
-      <div className="page-header">
-        <h1 className="page-title">友链</h1>
-        <p className="page-description">一些值得常去看看的朋友。</p>
-      </div>
-      <div className="links-grid">
-        {data.items.map((link) => (
-          <a
-            key={link.id}
-            href={link.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="link-card"
-          >
-            <div className="link-card__top">
-              {link.avatar_url ? (
-                <span className="link-card__avatar-wrap">
-                  <img src={link.avatar_url} alt={link.name} loading="lazy" />
-                </span>
-              ) : (
-                <span className="link-card__avatar-text">
-                  {link.name.slice(0, 1)}
-                </span>
-              )}
-              <span className="link-card__name">{link.name}</span>
-            </div>
-            {link.description ? (
-              <span className="link-card__desc">{link.description}</span>
-            ) : null}
-            <svg
-              className="link-card__arrow"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 12 12 4M6 4h6v6" />
-            </svg>
-          </a>
-        ))}
-      </div>
-      {data.items.length === 0 ? <div className="empty-state">还没有友链。</div> : null}
-    </div>
-  );
-}
-
 export function FlavorSearch({ query, data, tags = [] }: SearchPageProps) {
   return (
     <div className="page-container">
@@ -442,9 +390,12 @@ export function FlavorSearch({ query, data, tags = [] }: SearchPageProps) {
                 <div className="search-result-item__title">
                   <Highlight text={item.title} query={query} />
                 </div>
-                {item.summary ? (
+                {item.excerpt || item.summary ? (
                   <div className="search-result-item__excerpt">
-                    <Highlight text={item.summary} query={query} />
+                    <Highlight
+                      text={item.excerpt ?? item.summary ?? ""}
+                      query={query}
+                    />
                   </div>
                 ) : null}
                 <div className="search-result-item__meta">
@@ -465,6 +416,15 @@ export function FlavorSearch({ query, data, tags = [] }: SearchPageProps) {
               </Link>
             ))}
           </div>
+          <Pagination
+            page={data.page}
+            pages={data.pages}
+            hrefFor={(page) =>
+              page <= 1
+                ? `/search?q=${encodeURIComponent(query)}`
+                : `/search?q=${encodeURIComponent(query)}&page=${page}`
+            }
+          />
         </>
       ) : (
         <div className="search-suggest">

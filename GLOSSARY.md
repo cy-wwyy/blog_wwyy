@@ -80,13 +80,17 @@ _Avoid_: Tweet, status
 A book, movie, or series entry on the Shelf page with an optional rating, status, and short review.
 _Avoid_: Book, film, media item
 
-**Friend link**:
-A link to another blog or site displayed on the Friend links page.
-_Avoid_: Partner, blogroll
+**AI configuration**:
+Admin-only settings for model providers, models, AI assistant feature toggles, and knowledge-base / QA app definitions; stored separately from public site config and not yet wired into publishing or search.
+_Avoid_: AI assistant (when meaning the configuration record)
 
 **Theme**:
 A built-in public-site appearance that combines layout components with its own design tokens; selected via the `appearance` site setting and independent of the admin console's fixed Ocean theme.
 _Avoid_: Skin, template
+
+**Locale**:
+The language selected for public-site interface labels (`zh` or `en`), stored in the `blog_locale` cookie; post and page content is not translated.
+_Avoid_: Language pack, translation
 
 ## Interaction
 

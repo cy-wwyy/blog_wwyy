@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import {
@@ -7,7 +8,24 @@ import {
   type CategoryPostsResponse,
   type SiteConfigPublic,
 } from "@/lib/public-api";
+import { FEED_ALTERNATE_TYPES } from "@/lib/feeds";
 import { resolveTheme } from "@/themes/registry";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  return {
+    alternates: {
+      types: {
+        ...FEED_ALTERNATE_TYPES,
+        "application/rss+xml": `/feed/category/${encodeURIComponent(slug)}`,
+      },
+    },
+  };
+}
 
 export const instant = false;
 

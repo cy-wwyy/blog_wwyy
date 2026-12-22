@@ -31,8 +31,19 @@ class Settings(BaseSettings):
     OSS_MEDIA_PREFIX: str = "media"
     OSS_PUBLIC_BASE_URL: str = ""
     VISITOR_HASH_SALT: str = "blog-wwyy-visitor-salt"
+    AUTO_BACKUP_ENABLED: bool = True
+    AUTO_BACKUP_INTERVAL_HOURS: float = 24.0
+    AUTO_BACKUP_KEEP: int = 7
+    INDEXNOW_KEY: str = ""
+    BAIDU_PUSH_TOKEN: str = ""
+    LOGIN_MAX_FAILURES: int = 5
+    LOGIN_WINDOW_MINUTES: int = 15
     SITE_BASE_URL: str = "http://localhost"
     EXTRA_ALLOWED_ORIGINS: str = ""
+    LOG_LEVEL: str = "INFO"
+    SENTRY_DSN: str | None = None
+    SENTRY_ENVIRONMENT: str = "production"
+    SENTRY_TRACES_SAMPLE_RATE: float = 0.0
     # Optional SMTP configuration for comment/guestbook notification emails.
     SMTP_HOST: str | None = None
     SMTP_PORT: int = 587

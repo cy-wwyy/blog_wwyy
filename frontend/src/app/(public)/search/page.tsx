@@ -10,15 +10,23 @@ export const instant = false;
 export default async function SearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; page?: string }>;
 }) {
-  const { q } = await searchParams;
+  const { q, page: pageParam } = await searchParams;
   const query = (q ?? "").trim();
+  const page = Math.max(1, Number.parseInt(pageParam ?? "1", 10) || 1);
   const [site, data, tags] = await Promise.all([
     getSiteConfig(),
     query
-      ? searchPosts(query)
-      : Promise.resolve({ query: "", items: [], total: 0 }),
+      ? searchPosts(query, page)
+      : Promise.resolve({
+          query: "",
+          items: [],
+          total: 0,
+          page: 1,
+          page_size: 10,
+          pages: 0,
+        }),
     getTags().catch(() => []),
   ]);
   const theme = resolveTheme(site.appearance.theme);

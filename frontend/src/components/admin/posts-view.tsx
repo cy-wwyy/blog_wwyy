@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ChartColumnIcon,
   EyeIcon,
   FileTextIcon,
   FolderTreeIcon,
@@ -19,6 +20,7 @@ import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminPager } from "@/components/admin/media-picker-dialog";
 import { AdminPageActions } from "@/components/admin/page-actions";
+import { PostStatsDialog } from "@/components/admin/stats-panels";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -48,11 +50,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import {
   useAdminPosts,
   useBatchPosts,
+  useCancelPostSchedule,
   useDeletePost,
+  usePublishPostNow,
   useSetPostStatus,
   type PostAdminListItem,
 } from "@/hooks/use-posts";
@@ -71,11 +76,17 @@ const SORT_LABELS = {
 
 type PostSort = keyof typeof SORT_LABELS;
 
-export function AdminPostsView() {
+export function AdminPostsView({
+  initialStatus = "all",
+}: {
+  initialStatus?: "all" | "draft" | "published" | "scheduled";
+} = {}) {
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<"all" | "draft" | "published">("all");
+  const [status, setStatus] = useState<
+    "all" | "draft" | "published" | "scheduled"
+  >(initialStatus);
   const [visibility, setVisibility] = useState<"all" | "public" | "unlisted" | "private">(
     "all"
   );
@@ -85,6 +96,7 @@ export function AdminPostsView() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState<PostAdminListItem | null>(null);
   const [batchDeleting, setBatchDeleting] = useState(false);
+  const [statsTarget, setStatsTarget] = useState<PostAdminListItem | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -98,18 +110,22 @@ export function AdminPostsView() {
   const postsQuery = useAdminPosts({
     page,
     pageSize: PAGE_SIZE,
-    status: status === "all" ? "" : status,
+    status:
+      status === "scheduled" ? "published" : status === "all" ? "" : status,
     visibility: visibility === "all" ? "" : visibility,
     categoryId: categoryId === "all" ? undefined : categoryId,
     tagId: tagId === "all" ? undefined : tagId,
     sort,
     q: search,
+    scheduled: status === "scheduled" ? true : undefined,
   });
   const categoriesQuery = useAdminCategories();
   const tagsQuery = useAdminTags();
   const deletePost = useDeletePost();
   const setPostStatus = useSetPostStatus();
   const batchPosts = useBatchPosts();
+  const publishNow = usePublishPostNow();
+  const cancelSchedule = useCancelPostSchedule();
 
   const data = postsQuery.data;
   const items = data?.items ?? [];
@@ -150,7 +166,7 @@ export function AdminPostsView() {
             ? `已发布 ${result.updated} 篇文章`
             : action === "draft"
               ? `已撤回 ${result.updated} 篇文章`
-              : `已删除 ${result.updated} 篇文章`,
+              : `已移入回收站 ${result.updated} 篇文章`,
         type: "success",
       });
       setSelected(new Set());
@@ -164,10 +180,36 @@ export function AdminPostsView() {
     if (!deleting) return;
     try {
       await deletePost.mutateAsync(deleting.id);
-      toast.add({ title: "文章已删除", description: deleting.title, type: "success" });
+      toast.add({
+        title: "已移入回收站",
+        description: deleting.title,
+        type: "success",
+      });
       setDeleting(null);
     } catch (error) {
       toast.add({ title: "删除失败", description: (error as Error).message, type: "error" });
+    }
+  }
+
+  async function handlePublishNow(post: PostAdminListItem) {
+    try {
+      await publishNow.mutateAsync(post.id);
+      toast.add({ title: "已立即发布", description: post.title, type: "success" });
+    } catch (error) {
+      toast.add({ title: "操作失败", description: (error as Error).message, type: "error" });
+    }
+  }
+
+  async function handleCancelSchedule(post: PostAdminListItem) {
+    try {
+      await cancelSchedule.mutateAsync(post.id);
+      toast.add({
+        title: "已取消定时发布",
+        description: "文章已撤回为草稿",
+        type: "success",
+      });
+    } catch (error) {
+      toast.add({ title: "操作失败", description: (error as Error).message, type: "error" });
     }
   }
 
@@ -213,6 +255,22 @@ export function AdminPostsView() {
       </AdminPageActions>
 
       <section className="admin-glass-card flex flex-col gap-3 rounded-2xl p-4">
+        <Tabs
+          value={status}
+          onValueChange={(value) => {
+            const next = String(value ?? "all") as typeof status;
+            setStatus(next);
+            setPage(1);
+            setSelected(new Set());
+          }}
+        >
+          <TabsList>
+            <TabsTrigger value="all">全部</TabsTrigger>
+            <TabsTrigger value="published">已发布</TabsTrigger>
+            <TabsTrigger value="draft">草稿</TabsTrigger>
+            <TabsTrigger value="scheduled">定时发布</TabsTrigger>
+          </TabsList>
+        </Tabs>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-48 flex-1">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -223,27 +281,6 @@ export function AdminPostsView() {
               onChange={(event) => setSearchInput(event.target.value)}
             />
           </div>
-          <Select
-            value={status}
-            onValueChange={(value) => {
-              setStatus((value as typeof status) ?? "all");
-              setPage(1);
-              setSelected(new Set());
-            }}
-          >
-            <SelectTrigger className="w-28">
-              <SelectValue>
-                {status === "all" ? "全部状态" : POST_STATUS_LABEL[status]}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="all">全部状态</SelectItem>
-                <SelectItem value="published">已发布</SelectItem>
-                <SelectItem value="draft">草稿</SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
           <Select
             value={visibility}
             onValueChange={(value) => {
@@ -508,7 +545,30 @@ export function AdminPostsView() {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center justify-end gap-0.5">
-                        {post.status === "published" ? (
+                        {post.is_scheduled ? (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`立即发布 ${post.title}`}
+                              title="立即发布"
+                              disabled={publishNow.isPending}
+                              onClick={() => void handlePublishNow(post)}
+                            >
+                              <SendIcon data-icon="inline-start" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`取消定时 ${post.title}`}
+                              title="取消定时并撤回为草稿"
+                              disabled={cancelSchedule.isPending}
+                              onClick={() => void handleCancelSchedule(post)}
+                            >
+                              <Undo2Icon data-icon="inline-start" />
+                            </Button>
+                          </>
+                        ) : post.status === "published" ? (
                           <Button
                             variant="ghost"
                             size="icon-sm"
@@ -549,6 +609,15 @@ export function AdminPostsView() {
                             <EyeIcon data-icon="inline-start" />
                           </Button>
                         ) : null}
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`统计 ${post.title}`}
+                          title="阅读统计"
+                          onClick={() => setStatsTarget(post)}
+                        >
+                          <ChartColumnIcon data-icon="inline-start" />
+                        </Button>
                         <Button
                           variant="ghost"
                           size="icon-sm"
@@ -594,19 +663,26 @@ export function AdminPostsView() {
         onOpenChange={(open) => {
           if (!open) setDeleting(null);
         }}
-        title="删除文章"
-        description={`确定删除「${deleting?.title ?? ""}」吗？文章下的评论与点赞会一并删除，且无法恢复。`}
-        confirmLabel="删除文章"
+        title="移入回收站"
+        description={`确定将「${deleting?.title ?? ""}」移入回收站吗？可在回收站中恢复或彻底删除。`}
+        confirmLabel="移入回收站"
         pending={deletePost.isPending}
         onConfirm={() => void handleDelete()}
+      />
+
+      <PostStatsDialog
+        open={Boolean(statsTarget)}
+        onOpenChange={(open) => !open && setStatsTarget(null)}
+        postId={statsTarget?.id ?? null}
+        postTitle={statsTarget?.title ?? ""}
       />
 
       <ConfirmDialog
         open={batchDeleting}
         onOpenChange={setBatchDeleting}
-        title="批量删除文章"
-        description={`确定删除选中的 ${selected.size} 篇文章吗？文章下的评论、点赞、版本记录与阅读统计会一并删除，且无法恢复。`}
-        confirmLabel="批量删除"
+        title="批量移入回收站"
+        description={`确定将选中的 ${selected.size} 篇文章移入回收站吗？可在回收站中恢复或彻底删除。`}
+        confirmLabel="移入回收站"
         pending={batchPosts.isPending}
         onConfirm={() => void handleBatch("delete")}
       />

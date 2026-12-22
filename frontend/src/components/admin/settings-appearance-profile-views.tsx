@@ -5,13 +5,14 @@
 import {
   BellRingIcon,
   CheckIcon,
-  DownloadIcon,
   ExternalLinkIcon,
   ImagePlusIcon,
   KeyRoundIcon,
   PaletteIcon,
+  PlusIcon,
   SaveIcon,
   SettingsIcon,
+  Trash2Icon,
   UserRoundIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -19,6 +20,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { MediaPickerDialog } from "@/components/admin/media-picker-dialog";
+import { SeoSubmitCard } from "@/components/admin/seo-submit-card";
+import { SessionsCard } from "@/components/admin/sessions-card";
 import { AdminPageActions } from "@/components/admin/page-actions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -80,6 +83,15 @@ export function AdminSettingsView() {
   const [siteStartedAt, setSiteStartedAt] = useState("");
   const [icpNumber, setIcpNumber] = useState("");
   const [commentsEnabled, setCommentsEnabled] = useState(true);
+  const [commentRateLimit, setCommentRateLimit] = useState("20");
+  const [commentMaxLinks, setCommentMaxLinks] = useState("2");
+  const [commentBlockedKeywords, setCommentBlockedKeywords] = useState("");
+  const [subscriptionEnabled, setSubscriptionEnabled] = useState(false);
+  const [customCss, setCustomCss] = useState("");
+  const [customHeadHtml, setCustomHeadHtml] = useState("");
+  const [navLinks, setNavLinks] = useState<
+    Array<{ label: string; href: string; new_tab: boolean }>
+  >([]);
   const [analyticsScript, setAnalyticsScript] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [heroImageUrl, setHeroImageUrl] = useState("");
@@ -97,7 +109,6 @@ export function AdminSettingsView() {
   const [webhookUrl, setWebhookUrl] = useState("");
   const [emailNotifyEnabled, setEmailNotifyEnabled] = useState(false);
   const [emailTo, setEmailTo] = useState("");
-  const [exporting, setExporting] = useState<string | null>(null);
 
   useEffect(() => {
     const data = settingsQuery.data;
@@ -112,6 +123,19 @@ export function AdminSettingsView() {
     setSiteStartedAt(data.site.site_started_at ?? "");
     setIcpNumber(data.site.icp_number ?? "");
     setCommentsEnabled(data.site.comments_enabled ?? true);
+    setCommentRateLimit(String(data.site.comment_rate_limit_seconds ?? 20));
+    setCommentMaxLinks(String(data.site.comment_max_links ?? 2));
+    setCommentBlockedKeywords((data.site.comment_blocked_keywords ?? []).join("\n"));
+    setSubscriptionEnabled(data.site.subscription_enabled ?? false);
+    setCustomCss(data.site.custom_css ?? "");
+    setCustomHeadHtml(data.site.custom_head_html ?? "");
+    setNavLinks(
+      (data.site.nav_links ?? []).map((link) => ({
+        label: link.label,
+        href: link.href,
+        new_tab: link.new_tab,
+      }))
+    );
     setAnalyticsScript(data.site.analytics_script ?? "");
     setAvatarUrl(data.site.avatar_url ?? "");
     setHeroImageUrl(data.site.hero_image_url ?? "");
@@ -141,6 +165,28 @@ export function AdminSettingsView() {
           site_started_at: siteStartedAt.trim() || null,
           icp_number: icpNumber.trim() || null,
           comments_enabled: commentsEnabled,
+          comment_rate_limit_seconds: Math.max(
+            0,
+            Number.parseInt(commentRateLimit || "0", 10) || 0
+          ),
+          comment_max_links: Math.max(
+            0,
+            Number.parseInt(commentMaxLinks || "0", 10) || 0
+          ),
+          comment_blocked_keywords: commentBlockedKeywords
+            .split(/[\n,，]+/)
+            .map((keyword) => keyword.trim())
+            .filter(Boolean),
+          subscription_enabled: subscriptionEnabled,
+          custom_css: customCss.trim() || null,
+          custom_head_html: customHeadHtml.trim() || null,
+          nav_links: navLinks
+            .map((link) => ({
+              label: link.label.trim(),
+              href: link.href.trim(),
+              new_tab: link.new_tab,
+            }))
+            .filter((link) => link.label && link.href),
           analytics_script: analyticsScript.trim() || null,
           avatar_url: avatarUrl.trim() || null,
           hero_image_url: heroImageUrl.trim() || null,
@@ -185,31 +231,6 @@ export function AdminSettingsView() {
       toast.add({ title: "通知设置已保存", type: "success" });
     } catch (error) {
       toast.add({ title: "保存失败", description: (error as Error).message, type: "error" });
-    }
-  }
-
-  async function downloadBackup(path: string, fallbackName: string) {
-    setExporting(path);
-    try {
-      const response = await fetch(path, { credentials: "include" });
-      if (!response.ok) throw new Error("导出失败，请稍后重试");
-      const blob = await response.blob();
-      const disposition = response.headers.get("Content-Disposition") ?? "";
-      const match = disposition.match(/filename="?([^"]+)"?/);
-      const filename = match?.[1] ?? fallbackName;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-      toast.add({ title: "导出完成", description: filename, type: "success" });
-    } catch (error) {
-      toast.add({ title: "导出失败", description: (error as Error).message, type: "error" });
-    } finally {
-      setExporting(null);
     }
   }
 
@@ -331,6 +352,51 @@ export function AdminSettingsView() {
               <FieldLabel htmlFor="site-comments-enabled">开放评论与留言板</FieldLabel>
             </Field>
           </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="comment-rate-limit">评论间隔（秒）</FieldLabel>
+              <Input
+                id="comment-rate-limit"
+                type="number"
+                min={0}
+                value={commentRateLimit}
+                onChange={(event) => setCommentRateLimit(event.target.value)}
+              />
+              <FieldDescription>同一访客两次评论的最短间隔，0 表示不限制。</FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="comment-max-links">评论最多链接数</FieldLabel>
+              <Input
+                id="comment-max-links"
+                type="number"
+                min={0}
+                value={commentMaxLinks}
+                onChange={(event) => setCommentMaxLinks(event.target.value)}
+              />
+              <FieldDescription>超过数量的评论会被直接拒绝。</FieldDescription>
+            </Field>
+          </div>
+          <Field>
+            <FieldLabel htmlFor="comment-blocked-keywords">评论屏蔽关键词</FieldLabel>
+            <Textarea
+              id="comment-blocked-keywords"
+              value={commentBlockedKeywords}
+              onChange={(event) => setCommentBlockedKeywords(event.target.value)}
+              rows={3}
+              placeholder="每行一个关键词，也可用逗号分隔"
+            />
+            <FieldDescription>评论昵称、内容或网址包含任一关键词时拒绝提交。</FieldDescription>
+          </Field>
+          <Field orientation="horizontal" className="items-center">
+            <Switch
+              id="site-subscription-enabled"
+              checked={subscriptionEnabled}
+              onCheckedChange={(checked) => setSubscriptionEnabled(Boolean(checked))}
+            />
+            <FieldLabel htmlFor="site-subscription-enabled">
+              启用邮件订阅（需在后端环境变量配置 SMTP）
+            </FieldLabel>
+          </Field>
           <Field>
             <FieldLabel htmlFor="site-analytics">统计代码 / 自定义脚本</FieldLabel>
             <Textarea
@@ -345,6 +411,121 @@ export function AdminSettingsView() {
               插入到前台页面底部，仅对公开访问的页面生效；请只粘贴你信任的代码。
             </FieldDescription>
           </Field>
+          <Field>
+            <FieldLabel>自定义导航链接</FieldLabel>
+            <div className="flex flex-col gap-2">
+              {navLinks.map((link, index) => (
+                <div
+                  key={index}
+                  className="grid gap-2 sm:grid-cols-[1fr_1.3fr_auto_auto] sm:items-center"
+                >
+                  <Input
+                    placeholder="名称"
+                    value={link.label}
+                    maxLength={50}
+                    onChange={(event) =>
+                      setNavLinks((current) =>
+                        current.map((item, itemIndex) =>
+                          itemIndex === index
+                            ? { ...item, label: event.target.value }
+                            : item
+                        )
+                      )
+                    }
+                  />
+                  <Input
+                    placeholder="/page/links 或 https://example.com"
+                    value={link.href}
+                    maxLength={500}
+                    onChange={(event) =>
+                      setNavLinks((current) =>
+                        current.map((item, itemIndex) =>
+                          itemIndex === index
+                            ? { ...item, href: event.target.value }
+                            : item
+                        )
+                      )
+                    }
+                  />
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                    <Switch
+                      checked={link.new_tab}
+                      onCheckedChange={(checked) =>
+                        setNavLinks((current) =>
+                          current.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? { ...item, new_tab: Boolean(checked) }
+                              : item
+                          )
+                        )
+                      }
+                    />
+                    新窗口
+                  </label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-destructive hover:text-destructive"
+                    aria-label="删除导航链接"
+                    onClick={() =>
+                      setNavLinks((current) =>
+                        current.filter((_, itemIndex) => itemIndex !== index)
+                      )
+                    }
+                  >
+                    <Trash2Icon data-icon="inline-start" />
+                  </Button>
+                </div>
+              ))}
+              <div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setNavLinks((current) => [
+                      ...current,
+                      { label: "", href: "", new_tab: false },
+                    ])
+                  }
+                >
+                  <PlusIcon data-icon="inline-start" />
+                  添加链接
+                </Button>
+              </div>
+              <FieldDescription>
+                链接会追加到前台主题的主导航中，最多 20 个。
+              </FieldDescription>
+            </div>
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="site-custom-css">自定义 CSS</FieldLabel>
+              <Textarea
+                id="site-custom-css"
+                value={customCss}
+                onChange={(event) => setCustomCss(event.target.value)}
+                rows={3}
+                placeholder=".theme-flavor { ... }"
+                className="font-mono text-xs"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="site-custom-head">自定义 Head HTML</FieldLabel>
+              <Textarea
+                id="site-custom-head"
+                value={customHeadHtml}
+                onChange={(event) => setCustomHeadHtml(event.target.value)}
+                rows={3}
+                placeholder={'<meta name="…" content="…">'}
+                className="font-mono text-xs"
+              />
+            </Field>
+          </div>
+          <FieldDescription>
+            自定义 CSS 与 Head HTML 会注入到前台所有公开页面，请只粘贴信任的内容。
+          </FieldDescription>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="site-footer">页脚版权文案</FieldLabel>
@@ -600,57 +781,7 @@ export function AdminSettingsView() {
         </div>
       </section>
 
-      <section className="admin-glass-card rounded-2xl p-4 sm:p-5">
-        <div className="mb-4 flex items-center gap-2">
-          <span className="admin-quick-icon grid size-8 place-items-center rounded-lg [&_svg]:size-4">
-            <DownloadIcon />
-          </span>
-          <div>
-            <h2 className="text-[15px] font-semibold tracking-tight">数据备份</h2>
-            <p className="text-xs text-muted-foreground">
-              导出全部内容，用于本地备份或迁移；图片文件请另行备份上传目录。
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={exporting !== null}
-            onClick={() =>
-              void downloadBackup(
-                "/api/v1/backup/export.json",
-                "blog-wwyy-backup.json"
-              )
-            }
-          >
-            {exporting === "/api/v1/backup/export.json" ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <DownloadIcon data-icon="inline-start" />
-            )}
-            导出 JSON 备份
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={exporting !== null}
-            onClick={() =>
-              void downloadBackup(
-                "/api/v1/backup/markdown.zip",
-                "blog-wwyy-markdown.zip"
-              )
-            }
-          >
-            {exporting === "/api/v1/backup/markdown.zip" ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <DownloadIcon data-icon="inline-start" />
-            )}
-            导出 Markdown 压缩包
-          </Button>
-        </div>
-      </section>
+      <SeoSubmitCard />
 
       <MediaPickerDialog
         open={avatarPickerOpen}
@@ -668,6 +799,31 @@ export function AdminSettingsView() {
   );
 }
 
+const THEME_TOKEN_FIELDS: Record<
+  "flavor" | "harmony",
+  Array<{ key: string; label: string }>
+> = {
+  flavor: [
+    { key: "--bg", label: "背景色" },
+    { key: "--surface", label: "卡片背景" },
+    { key: "--surface-2", label: "次级背景" },
+    { key: "--text-1", label: "主文字" },
+    { key: "--text-2", label: "正文文字" },
+    { key: "--accent", label: "强调色" },
+    { key: "--tag-tint", label: "标签色" },
+  ],
+  harmony: [
+    { key: "--bg", label: "背景色" },
+    { key: "--surface", label: "卡片背景" },
+    { key: "--text-1", label: "主文字" },
+    { key: "--text-2", label: "正文文字" },
+    { key: "--primary", label: "主色" },
+    { key: "--primary-strong", label: "主色悬停" },
+    { key: "--accent-warm", label: "暖色强调" },
+    { key: "--border", label: "边框色" },
+  ],
+};
+
 export function AdminAppearanceView() {
   const router = useRouter();
   const settingsQuery = useAdminSettings();
@@ -675,10 +831,35 @@ export function AdminAppearanceView() {
   const activeTheme = settingsQuery.data
     ? themeCatalogItem(settingsQuery.data.appearance.theme).id
     : DEFAULT_THEME_ID;
+  const tokenInitialized = useRef(false);
+  const [tokenDrafts, setTokenDrafts] = useState<
+    Record<string, Record<string, string>>
+  >({});
+
+  useEffect(() => {
+    const data = settingsQuery.data;
+    if (!data || tokenInitialized.current) return;
+    tokenInitialized.current = true;
+    const drafts: Record<string, Record<string, string>> = {};
+    for (const theme of THEME_CATALOG) {
+      drafts[theme.id] = {};
+      for (const field of THEME_TOKEN_FIELDS[theme.id]) {
+        drafts[theme.id][field.key] =
+          data.appearance.tokens?.[theme.id]?.[field.key] ?? "";
+      }
+    }
+    setTokenDrafts(drafts);
+  }, [settingsQuery.data]);
 
   async function selectTheme(themeId: string) {
     try {
-      await updateSetting.mutateAsync({ key: "appearance", value: { theme: themeId } });
+      await updateSetting.mutateAsync({
+        key: "appearance",
+        value: {
+          theme: themeId,
+          tokens: settingsQuery.data?.appearance.tokens ?? {},
+        },
+      });
       toast.add({
         title: "前台主题已切换",
         description: `当前主题：${themeCatalogItem(themeId).name}`,
@@ -687,6 +868,28 @@ export function AdminAppearanceView() {
       router.refresh();
     } catch (error) {
       toast.add({ title: "切换失败", description: (error as Error).message, type: "error" });
+    }
+  }
+
+  async function saveTokenOverrides() {
+    const tokens: Record<string, Record<string, string>> = {};
+    for (const theme of THEME_CATALOG) {
+      const values: Record<string, string> = {};
+      for (const field of THEME_TOKEN_FIELDS[theme.id]) {
+        const value = (tokenDrafts[theme.id]?.[field.key] ?? "").trim();
+        if (value) values[field.key] = value;
+      }
+      if (Object.keys(values).length > 0) tokens[theme.id] = values;
+    }
+    try {
+      await updateSetting.mutateAsync({
+        key: "appearance",
+        value: { theme: activeTheme, tokens },
+      });
+      toast.add({ title: "主题变量已保存", type: "success" });
+      router.refresh();
+    } catch (error) {
+      toast.add({ title: "保存失败", description: (error as Error).message, type: "error" });
     }
   }
 
@@ -785,6 +988,70 @@ export function AdminAppearanceView() {
           })}
         </div>
       )}
+
+      {!settingsQuery.isError ? (
+        <section className="admin-glass-card rounded-2xl p-4 sm:p-5">
+          <div className="mb-4 flex items-center gap-2">
+            <span className="admin-quick-icon grid size-8 place-items-center rounded-lg [&_svg]:size-4">
+              <PaletteIcon />
+            </span>
+            <div>
+              <h2 className="text-[15px] font-semibold tracking-tight">主题变量覆盖</h2>
+              <p className="text-xs text-muted-foreground">
+                覆盖两套前台主题的 CSS 变量（颜色等），留空使用主题默认值。
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col gap-5">
+            {THEME_CATALOG.map((theme) => (
+              <div key={theme.id} className="flex flex-col gap-3">
+                <h3 className="text-sm font-semibold">{theme.name}</h3>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {THEME_TOKEN_FIELDS[theme.id].map((field) => (
+                    <Field key={field.key}>
+                      <FieldLabel htmlFor={`token-${theme.id}-${field.key}`}>
+                        {field.label}
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          {field.key}
+                        </span>
+                      </FieldLabel>
+                      <Input
+                        id={`token-${theme.id}-${field.key}`}
+                        value={tokenDrafts[theme.id]?.[field.key] ?? ""}
+                        placeholder="默认"
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setTokenDrafts((current) => ({
+                            ...current,
+                            [theme.id]: {
+                              ...(current[theme.id] ?? {}),
+                              [field.key]: value,
+                            },
+                          }));
+                        }}
+                      />
+                    </Field>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex justify-end">
+            <Button
+              type="button"
+              disabled={updateSetting.isPending}
+              onClick={() => void saveTokenOverrides()}
+            >
+              {updateSetting.isPending ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <SaveIcon data-icon="inline-start" />
+              )}
+              保存主题变量
+            </Button>
+          </div>
+        </section>
+      ) : null}
     </>
   );
 }
@@ -973,6 +1240,8 @@ export function AdminProfileView({ user }: { user: CurrentUser }) {
           </div>
         </form>
       </section>
+
+      <SessionsCard />
     </>
   );
 }

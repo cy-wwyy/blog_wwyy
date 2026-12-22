@@ -2,7 +2,9 @@
 
 import type { LucideIcon } from "lucide-react";
 import {
+  ArrowRightLeftIcon,
   BookOpenIcon,
+  DatabaseBackupIcon,
   FeatherIcon,
   FilesIcon,
   FileTextIcon,
@@ -11,11 +13,14 @@ import {
   ImageIcon,
   ImagesIcon,
   LayoutDashboardIcon,
-  LinkIcon,
+  MailIcon,
   MessageSquareIcon,
   MessagesSquareIcon,
   PaletteIcon,
+  ScrollTextIcon,
+  SparklesIcon,
   SettingsIcon,
+  Trash2Icon,
   UserRoundIcon,
   ZapIcon,
 } from "lucide-react";
@@ -50,21 +55,26 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { href: "/admin", label: "概览", icon: LayoutDashboardIcon, exact: true },
       { href: "/admin/posts", label: "文章", icon: FileTextIcon },
+      { href: "/admin/trash", label: "回收站", icon: Trash2Icon },
       { href: "/admin/media", label: "媒体", icon: ImageIcon },
+      { href: "/admin/backup", label: "备份恢复", icon: DatabaseBackupIcon },
       { href: "/admin/albums", label: "相册", icon: ImagesIcon },
       { href: "/admin/footprints", label: "足迹", icon: FootprintsIcon },
       { href: "/admin/pages", label: "页面", icon: FilesIcon },
       { href: "/admin/comments", label: "评论", icon: MessageSquareIcon },
       { href: "/admin/guestbook", label: "留言板", icon: MessagesSquareIcon },
+      { href: "/admin/subscribers", label: "邮件订阅", icon: MailIcon },
       { href: "/admin/memos", label: "闪念", icon: ZapIcon },
       { href: "/admin/shelf", label: "书影", icon: BookOpenIcon },
-      { href: "/admin/links", label: "友链", icon: LinkIcon },
     ],
   },
   {
     label: "设置",
     items: [
       { href: "/admin/settings", label: "站点设置", icon: SettingsIcon },
+      { href: "/admin/ai", label: "AI 配置", icon: SparklesIcon },
+      { href: "/admin/redirects", label: "重定向", icon: ArrowRightLeftIcon },
+      { href: "/admin/audit", label: "审计日志", icon: ScrollTextIcon },
       { href: "/admin/appearance", label: "外观主题", icon: PaletteIcon },
       { href: "/admin/profile", label: "个人资料", icon: UserRoundIcon },
     ],

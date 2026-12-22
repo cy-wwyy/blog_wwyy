@@ -63,6 +63,14 @@ export function useUploadMedia() {
   });
 }
 
+function invalidateMediaRelated(queryClient: ReturnType<typeof useQueryClient>) {
+  queryClient.invalidateQueries({ queryKey: mediaKeys.all });
+  // Deleting a media row cascades album/footprint photo links and covers.
+  // Use literal key prefixes to avoid a circular import with the feature hooks.
+  queryClient.invalidateQueries({ queryKey: ["admin-albums"] });
+  queryClient.invalidateQueries({ queryKey: ["admin-footprints"] });
+}
+
 export function useDeleteMedia() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -72,12 +80,52 @@ export function useDeleteMedia() {
       });
       if (!result.response.ok) throw new Error("删除媒体失败");
     },
+    onSuccess: () => invalidateMediaRelated(queryClient),
+  });
+}
+
+export function useBatchDeleteMedia() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      const result = await api.POST("/api/v1/media/batch-delete", {
+        body: { ids },
+      });
+      return ensureOk(result.response, result.data, result.error, "批量删除失败");
+    },
+    onSuccess: () => invalidateMediaRelated(queryClient),
+  });
+}
+
+export function useCleanupUnusedMedia() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const result = await api.POST("/api/v1/media/cleanup-unused");
+      return ensureOk(result.response, result.data, result.error, "清理未引用图片失败");
+    },
+    onSuccess: () => invalidateMediaRelated(queryClient),
+  });
+}
+
+export function useUpdateMediaMeta() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      payload,
+    }: {
+      id: string;
+      payload: { alt_text?: string | null; caption?: string | null };
+    }) => {
+      const result = await api.PATCH("/api/v1/media/{media_id}", {
+        params: { path: { media_id: id } },
+        body: payload,
+      });
+      return ensureOk(result.response, result.data, result.error, "保存图片信息失败");
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: mediaKeys.all });
-      // Deleting a media row cascades album/footprint photo links and covers.
-      // Use literal key prefixes to avoid a circular import with the feature hooks.
-      queryClient.invalidateQueries({ queryKey: ["admin-albums"] });
-      queryClient.invalidateQueries({ queryKey: ["admin-footprints"] });
     },
   });
 }

@@ -88,7 +88,9 @@ export function HarmonyPostDetail({
                 />
               ) : null}
             </div>
-            {!post.locked && !preview ? <ShareBar title={post.title} /> : null}
+            {!post.locked && !preview ? (
+              <ShareBar title={post.title} slug={post.slug} showReadLater />
+            ) : null}
           </div>
         </article>
 

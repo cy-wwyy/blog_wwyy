@@ -10,6 +10,12 @@ from sqlmodel import Session, col, select
 
 from app.api.deps import CurrentUser, SessionDep
 from app.core.media import media_thumbnail_url, media_url
+from app.core.revisions import (
+    delete_revisions,
+    prune_revisions,
+    record_revision_if_changed,
+    snapshot_of,
+)
 from app.core.slugs import normalize_slug, slug_exists, unique_slug
 from app.models import (
     Album,
@@ -198,6 +204,7 @@ def update_album(
     session: SessionDep,
 ) -> AlbumAdminRead:
     album = _get_album_or_404(session, album_id)
+    before_snapshot = snapshot_of(session, "album", album)
     fields = payload.model_fields_set
     if "title" in fields and payload.title is not None:
         title = payload.title.strip()
@@ -215,9 +222,12 @@ def update_album(
     if "cover_media_id" in fields:
         _validate_cover(session, payload.cover_media_id)
         album.cover_media_id = payload.cover_media_id
+    recorded = record_revision_if_changed(session, "album", album, before_snapshot)
     session.add(album)
     session.commit()
     session.refresh(album)
+    if recorded:
+        prune_revisions(session, "album", album_id)
     return _to_album_admin(session, album)
 
 
@@ -226,6 +236,7 @@ def delete_album(
     album_id: uuid.UUID, _current_user: CurrentUser, session: SessionDep
 ) -> None:
     album = _get_album_or_404(session, album_id)
+    delete_revisions(session, "album", album_id)
     session.delete(album)
     session.commit()
 
@@ -238,6 +249,7 @@ def add_album_photos(
     session: SessionDep,
 ) -> AlbumAdminDetail:
     album = _get_album_or_404(session, album_id)
+    before_snapshot = snapshot_of(session, "album", album)
     unique_ids = list(dict.fromkeys(payload.media_ids))
     found = set(
         session.exec(select(Media.id).where(col(Media.id).in_(unique_ids))).all()
@@ -266,8 +278,11 @@ def add_album_photos(
     if added:
         album.updated_at = utc_now()
         session.add(album)
+    recorded = record_revision_if_changed(session, "album", album, before_snapshot)
     session.commit()
     session.refresh(album)
+    if recorded:
+        prune_revisions(session, "album", album_id)
     return _to_album_detail(session, album)
 
 
@@ -279,6 +294,7 @@ def reorder_album_photos(
     session: SessionDep,
 ) -> AlbumAdminDetail:
     album = _get_album_or_404(session, album_id)
+    before_snapshot = snapshot_of(session, "album", album)
     photos = list(
         session.exec(select(AlbumPhoto).where(col(AlbumPhoto.album_id) == album_id)).all()
     )
@@ -295,8 +311,11 @@ def reorder_album_photos(
             session.add(photo)
     album.updated_at = utc_now()
     session.add(album)
+    recorded = record_revision_if_changed(session, "album", album, before_snapshot)
     session.commit()
     session.refresh(album)
+    if recorded:
+        prune_revisions(session, "album", album_id)
     return _to_album_detail(session, album)
 
 
@@ -315,14 +334,20 @@ def update_album_photo(
     media = session.get(Media, photo.media_id)
     if media is None:
         raise HTTPException(status_code=404, detail="照片不存在")
+    before_snapshot = snapshot_of(session, "album", album)
     if "caption" in payload.model_fields_set:
         caption = payload.caption.strip() if payload.caption else None
         photo.caption = caption or None
         album.updated_at = utc_now()
         session.add(photo)
         session.add(album)
+        recorded = record_revision_if_changed(
+            session, "album", album, before_snapshot
+        )
         session.commit()
         session.refresh(photo)
+        if recorded:
+            prune_revisions(session, "album", album_id)
     return _to_photo_admin(photo, media)
 
 
@@ -337,7 +362,11 @@ def delete_album_photo(
     photo = session.get(AlbumPhoto, photo_id)
     if photo is None or photo.album_id != album_id:
         raise HTTPException(status_code=404, detail="照片不存在")
+    before_snapshot = snapshot_of(session, "album", album)
     session.delete(photo)
     album.updated_at = utc_now()
     session.add(album)
+    recorded = record_revision_if_changed(session, "album", album, before_snapshot)
     session.commit()
+    if recorded:
+        prune_revisions(session, "album", album_id)

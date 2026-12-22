@@ -7,21 +7,25 @@ import uuid
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, File, HTTPException, Query, Response, UploadFile, status
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlmodel import col, select
 
 from app.api.deps import CurrentUser, SessionDep
 from app.core.config import settings
 from app.core.media import (
+    VARIANT_MIME_TYPES,
+    VARIANT_WIDTHS,
+    canonical_storage_key,
     delete_media_file,
-    ensure_thumbnail,
+    ensure_oss_variant,
+    ensure_variant,
     inspect_image,
     media_path,
     media_thumbnail_url,
     media_url,
     save_media_file,
-    thumbnail_path,
+    variant_path,
 )
 from app.models import (
     Album,
@@ -29,8 +33,11 @@ from app.models import (
     FootprintPhoto,
     Journey,
     Media,
+    MediaBatchRequest,
+    MediaDeleteResponse,
     MediaListResponse,
     MediaPublic,
+    MediaUpdate,
     Memo,
     Page,
     Post,
@@ -59,6 +66,8 @@ def to_media_public(media: Media, *, is_used: bool = True) -> MediaPublic:
         size_bytes=media.size_bytes,
         width=media.width,
         height=media.height,
+        alt_text=media.alt_text,
+        caption=media.caption,
         is_used=is_used,
         created_at=media.created_at,
     )
@@ -104,47 +113,104 @@ def _media_usage(session: SessionDep) -> tuple[set[uuid.UUID], set[str]]:
     return used_ids, used_keys
 
 
+def _media_cache_headers() -> dict[str, str]:
+    return {"Cache-Control": "public, max-age=31536000, immutable"}
+
+
+def _canonical_media_url(storage_key: str, *, thumbnail: bool = False) -> str:
+    canonical = canonical_storage_key(storage_key)
+    url = media_thumbnail_url(canonical) if thumbnail else media_url(canonical)
+    if not url:
+        raise ValueError("Invalid storage key")
+    return url
+
+
 @router.get("/files/{storage_key}")
-def get_media_file(storage_key: str) -> FileResponse:
+def get_media_file(storage_key: str) -> Response:
+    headers = _media_cache_headers()
+    if settings.MEDIA_STORAGE == "oss":
+        try:
+            url = _canonical_media_url(storage_key)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail="File not found") from exc
+        return RedirectResponse(url, status_code=301, headers=headers)
     try:
+        canonical = canonical_storage_key(storage_key)
         path = media_path(storage_key)
+        if not path.exists() and canonical != storage_key:
+            canonical_path = media_path(canonical)
+            if canonical_path.exists():
+                return RedirectResponse(
+                    url=f"{settings.API_V1_STR}/media/files/{canonical}",
+                    status_code=301,
+                    headers=headers,
+                )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail="File not found") from exc
     if not path.exists():
         raise HTTPException(status_code=404, detail="File not found")
     media_type = _MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream")
-    return FileResponse(
-        path,
-        media_type=media_type,
-        headers={"Cache-Control": "public, max-age=31536000, immutable"},
-    )
+    return FileResponse(path, media_type=media_type, headers=headers)
 
 
 @router.get("/thumbnails/{storage_key}")
-def get_media_thumbnail(storage_key: str) -> FileResponse:
+def get_media_thumbnail(
+    storage_key: str,
+    width: Annotated[int, Query(alias="w")] = 640,
+    image_format: Annotated[Literal["webp", "avif"], Query(alias="format")] = "webp",
+) -> Response:
+    if width not in VARIANT_WIDTHS:
+        raise HTTPException(status_code=404, detail="File not found")
+    headers = _media_cache_headers()
+    if settings.MEDIA_STORAGE == "oss":
+        try:
+            canonical = canonical_storage_key(storage_key)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail="File not found") from exc
+        try:
+            url = ensure_oss_variant(canonical, width, image_format)
+        except Exception as exc:
+            logger.warning(
+                "Failed to resolve OSS variant for %s", storage_key, exc_info=True
+            )
+            raise HTTPException(status_code=404, detail="File not found") from exc
+        return RedirectResponse(url, status_code=301, headers=headers)
     try:
+        canonical = canonical_storage_key(storage_key)
         original_path = media_path(storage_key)
-        thumb_path = thumbnail_path(storage_key)
+        variant = variant_path(storage_key, width, image_format)
+        if not original_path.exists() and canonical != storage_key:
+            canonical_path = media_path(canonical)
+            if canonical_path.exists():
+                return RedirectResponse(
+                    url=(
+                        f"{settings.API_V1_STR}/media/thumbnails/{canonical}"
+                        f"?w={width}&format={image_format}"
+                    ),
+                    status_code=301,
+                    headers=headers,
+                )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail="File not found") from exc
     if not original_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
-    headers = {"Cache-Control": "public, max-age=31536000, immutable"}
-    if not thumb_path.exists():
+    if not variant.exists():
         try:
-            thumb_path = ensure_thumbnail(storage_key)
+            variant = ensure_variant(storage_key, width, image_format)
         except Exception:
             logger.warning(
-                "Failed to create thumbnail for %s", storage_key, exc_info=True
+                "Failed to create %s variant for %s",
+                image_format,
+                storage_key,
+                exc_info=True,
             )
-            return FileResponse(
-                original_path,
-                media_type=_MEDIA_TYPES.get(
-                    original_path.suffix.lower(), "application/octet-stream"
-                ),
-                headers=headers,
+            media_type = _MEDIA_TYPES.get(
+                original_path.suffix.lower(), "application/octet-stream"
             )
-    return FileResponse(thumb_path, media_type="image/webp", headers=headers)
+            return FileResponse(original_path, media_type=media_type, headers=headers)
+    return FileResponse(
+        variant, media_type=VARIANT_MIME_TYPES[image_format], headers=headers
+    )
 
 
 @router.get("")
@@ -223,6 +289,65 @@ async def upload_media(
     session.commit()
     session.refresh(media)
     return to_media_public(media)
+
+
+@router.patch("/{media_id}")
+def update_media(
+    media_id: uuid.UUID,
+    payload: MediaUpdate,
+    _current_user: CurrentUser,
+    session: SessionDep,
+) -> MediaPublic:
+    media = session.get(Media, media_id)
+    if media is None:
+        raise HTTPException(status_code=404, detail="媒体不存在")
+    fields = payload.model_fields_set
+    if "alt_text" in fields:
+        media.alt_text = (payload.alt_text or "").strip() or None
+    if "caption" in fields:
+        media.caption = (payload.caption or "").strip() or None
+    session.add(media)
+    session.commit()
+    session.refresh(media)
+    used_ids, used_keys = _media_usage(session)
+    return to_media_public(
+        media, is_used=media.id in used_ids or media.storage_key in used_keys
+    )
+
+
+@router.post("/batch-delete")
+def batch_delete_media(
+    payload: MediaBatchRequest, _current_user: CurrentUser, session: SessionDep
+) -> MediaDeleteResponse:
+    unique_ids = list(dict.fromkeys(payload.ids))
+    rows = list(session.exec(select(Media).where(col(Media.id).in_(unique_ids))).all())
+    storage_keys = [row.storage_key for row in rows]
+    for row in rows:
+        session.delete(row)
+    session.commit()
+    for storage_key in storage_keys:
+        delete_media_file(storage_key)
+    return MediaDeleteResponse(deleted=len(rows))
+
+
+@router.post("/cleanup-unused")
+def cleanup_unused_media(
+    _current_user: CurrentUser, session: SessionDep
+) -> MediaDeleteResponse:
+    used_ids, used_keys = _media_usage(session)
+    rows = list(session.exec(select(Media)).all())
+    unused = [
+        row
+        for row in rows
+        if row.id not in used_ids and row.storage_key not in used_keys
+    ]
+    storage_keys = [row.storage_key for row in unused]
+    for row in unused:
+        session.delete(row)
+    session.commit()
+    for storage_key in storage_keys:
+        delete_media_file(storage_key)
+    return MediaDeleteResponse(deleted=len(unused))
 
 
 @router.delete("/{media_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -3,24 +3,29 @@
 import {
   BellIcon,
   BookOpenIcon,
+  DatabaseBackupIcon,
   EyeIcon,
+  FilePenIcon,
   FileTextIcon,
   FilesIcon,
   FolderTreeIcon,
   FootprintsIcon,
   ImageIcon,
   ImagesIcon,
+  MailIcon,
   MessageSquareIcon,
   MessagesSquareIcon,
   PlusIcon,
   SettingsIcon,
   TagsIcon,
+  Trash2Icon,
   ZapIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { OverviewNotifications } from "@/components/admin/overview-notifications";
+import { PopularPostsPanel, ReferrersPanel } from "@/components/admin/stats-panels";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -304,6 +309,11 @@ export function AdminOverview() {
         </>
       )}
 
+      <div className="grid gap-5 lg:grid-cols-2">
+        <PopularPostsPanel />
+        <ReferrersPanel />
+      </div>
+
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <section className="admin-glass-card rounded-2xl">
           <div className="flex items-center justify-between px-5 py-3.5">
@@ -403,13 +413,16 @@ export function AdminOverview() {
           <Separator />
           <div className="grid grid-cols-2 gap-2 p-3">
             {[
+              { href: "/admin/backup", label: "备份恢复", icon: DatabaseBackupIcon },
               { href: "/admin/comments", label: "评论审核", icon: MessageSquareIcon },
               { href: "/admin/guestbook", label: "留言板", icon: MessagesSquareIcon },
+              { href: "/admin/subscribers", label: "邮件订阅", icon: MailIcon },
               { href: "/admin/pages", label: "独立页面", icon: FilesIcon },
               { href: "/admin/memos", label: "闪念", icon: ZapIcon },
               { href: "/admin/shelf", label: "书影", icon: BookOpenIcon },
               { href: "/admin/notifications", label: "查看通知", icon: BellIcon },
-              { href: "/admin/links", label: "友链", icon: FileTextIcon },
+              { href: "/admin/trash", label: "回收站", icon: Trash2Icon },
+              { href: "/admin/redirects", label: "重定向", icon: FilePenIcon },
             ].map(({ href, label, icon: Icon }) => (
               <Button
                 key={href}

@@ -1,7 +1,7 @@
 from collections.abc import Generator
 from typing import Annotated
 
-from fastapi import Cookie, Depends, HTTPException, status
+from fastapi import Cookie, Depends, HTTPException, Request, status
 from sqlmodel import Session
 
 from app import crud
@@ -27,12 +27,16 @@ def get_optional_user(
     return crud.get_user_by_session_token(session, session_token)
 
 
-def get_current_user(user: Annotated[User | None, Depends(get_optional_user)]) -> User:
+def get_current_user(
+    request: Request, user: Annotated[User | None, Depends(get_optional_user)]
+) -> User:
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
         )
+    request.state.audit_user_id = user.id
+    request.state.audit_username = user.username
     return user
 
 

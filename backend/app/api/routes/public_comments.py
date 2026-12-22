@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import UTC, datetime
+from typing import Annotated
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, HTTPException, Request, status
-from sqlmodel import col, select
+from fastapi import APIRouter, HTTPException, Query, Request, status
+from sqlalchemy import func, or_
+from sqlmodel import col, delete, select
 
 from app import crud
 from app.api.deps import OptionalUser, SessionDep
@@ -16,6 +19,7 @@ from app.api.routes.public import _ensure_can_view, _find_published_post
 from app.core.config import settings
 from app.core.markdown import make_excerpt
 from app.core.notify import notify_new_message
+from app.core.security import comment_delete_token, verify_comment_delete_token
 from app.models import (
     Comment,
     CommentCreate,
@@ -74,24 +78,62 @@ def list_comments(
     request: Request,
     session: SessionDep,
     current_user: OptionalUser,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> CommentListResponse:
     post = _find_published_post(session, slug)
     _ensure_can_view(post, current_user)
-    comments = list(
+    approved = (
+        col(Comment.post_id) == post.id,
+        col(Comment.status) == CommentStatus.APPROVED.value,
+    )
+    total = int(
         session.exec(
-            select(Comment)
-            .where(
-                col(Comment.post_id) == post.id,
-                col(Comment.status) == CommentStatus.APPROVED.value,
-            )
-            .order_by(col(Comment.created_at).desc())
+            select(func.count()).select_from(Comment).where(*approved)
+        ).one()
+    )
+    root_total = int(
+        session.exec(
+            select(func.count())
+            .select_from(Comment)
+            .where(*approved, col(Comment.parent_id).is_(None))
+        ).one()
+    )
+    root_ids = list(
+        session.exec(
+            select(Comment.id)
+            .where(*approved, col(Comment.parent_id).is_(None))
+            .order_by(col(Comment.created_at).desc(), col(Comment.id).desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
         ).all()
     )
+    comments: list[Comment] = []
+    if root_ids:
+        comments = list(
+            session.exec(
+                select(Comment)
+                .where(
+                    *approved,
+                    or_(
+                        col(Comment.id).in_(root_ids),
+                        col(Comment.parent_id).in_(root_ids),
+                    ),
+                )
+                .order_by(col(Comment.created_at).desc())
+            ).all()
+        )
     tree = crud.build_comment_tree(
         session, comments, visitor_hash=visitor_hash(request)
     )
-    total = len(comments)
-    return CommentListResponse(items=tree, total=total)
+    pages = max(1, -(-root_total // page_size))
+    return CommentListResponse(
+        items=tree,
+        total=total,
+        page=page,
+        page_size=page_size,
+        pages=pages,
+    )
 
 
 @router.post("/posts/{slug}/comments")
@@ -106,7 +148,8 @@ def create_comment(
     _ensure_can_view(post, current_user)
     if post.visibility == PostVisibility.PRIVATE.value:
         raise HTTPException(status_code=404, detail="Post not found")
-    if not crud.get_site_config(session).site.comments_enabled:
+    site_config = crud.get_site_config(session).site
+    if not site_config.comments_enabled:
         raise HTTPException(status_code=403, detail="评论已关闭")
     if payload.honeypot.strip():
         raise HTTPException(status_code=400, detail="提交失败，请重试")
@@ -119,27 +162,42 @@ def create_comment(
         )
     author_email = _validate_email(payload.author_email)
     website = _validate_website(payload.author_website)
+    scan_text = f"{author_name}\n{content}\n{website or ''}".lower()
+    for keyword in site_config.comment_blocked_keywords:
+        cleaned_keyword = keyword.strip().lower()
+        if cleaned_keyword and cleaned_keyword in scan_text:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="评论包含不允许的内容",
+            )
+    max_links = site_config.comment_max_links
+    if max_links >= 0:
+        link_count = len(re.findall(r"https?://|www\.", content, flags=re.IGNORECASE))
+        if link_count > max_links:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"评论中的链接不能超过 {max_links} 个",
+            )
     visitor = visitor_hash(request)
 
-    recent = session.exec(
-        select(Comment)
-        .where(
-            col(Comment.visitor_hash) == visitor,
-            col(Comment.post_id) == post.id,
-        )
-        .order_by(col(Comment.created_at).desc())
-        .limit(1)
-    ).first()
-    if recent is not None:
-        created_at = recent.created_at
-        if created_at.tzinfo is None:
-            created_at = created_at.replace(tzinfo=UTC)
-        elapsed = (datetime.now(UTC) - created_at).total_seconds()
-        if elapsed < RATE_LIMIT_SECONDS:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="评论太频繁了，请稍等片刻",
-            )
+    rate_limit = site_config.comment_rate_limit_seconds
+    if rate_limit > 0:
+        recent = session.exec(
+            select(Comment)
+            .where(col(Comment.visitor_hash) == visitor)
+            .order_by(col(Comment.created_at).desc())
+            .limit(1)
+        ).first()
+        if recent is not None:
+            created_at = recent.created_at
+            if created_at.tzinfo is None:
+                created_at = created_at.replace(tzinfo=UTC)
+            elapsed = (datetime.now(UTC) - created_at).total_seconds()
+            if elapsed < rate_limit:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="评论太频繁了，请稍等片刻",
+                )
 
     parent: Comment | None = None
     parent_id = payload.parent_id
@@ -205,8 +263,25 @@ def create_comment(
         url=f"{settings.SITE_BASE_URL.rstrip('/')}/post/{post.slug}",
     )
     return CommentSubmitResponse(
-        status=comment.status, message="评论已提交，审核通过后会显示在这里。"
+        status=comment.status,
+        message="评论已提交，审核通过后会显示在这里。",
+        id=comment.id,
+        delete_token=comment_delete_token(comment.id),
     )
+
+
+@router.delete("/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_own_comment(
+    comment_id: uuid.UUID, token: str, session: SessionDep
+) -> None:
+    if not verify_comment_delete_token(comment_id, token):
+        raise HTTPException(status_code=404, detail="Comment not found")
+    comment = session.get(Comment, comment_id)
+    if comment is None:
+        raise HTTPException(status_code=404, detail="Comment not found")
+    session.exec(delete(Comment).where(col(Comment.parent_id) == comment_id))
+    session.delete(comment)
+    session.commit()
 
 
 @router.post("/comments/{comment_id}/like")
@@ -223,6 +298,7 @@ def toggle_comment_like(
     if (
         post is None
         or post.status != PostStatus.PUBLISHED.value
+        or post.deleted_at is not None
         or post.visibility == PostVisibility.PRIVATE.value
     ):
         raise HTTPException(status_code=404, detail="Comment not found")

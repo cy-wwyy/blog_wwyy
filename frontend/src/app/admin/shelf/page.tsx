@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { AdminShelfView } from "@/components/admin/shelf-links-views";
+import { AdminShelfView } from "@/components/admin/shelf-view";
 
 export const metadata: Metadata = {
   title: "书影",

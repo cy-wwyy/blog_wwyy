@@ -356,7 +356,7 @@ def test_comments_moderation_reply_and_comment_likes(
     assert client.delete(f"/api/v1/comments/{comment_id}").status_code == 204
 
 
-def test_pages_memos_shelf_links_settings_and_feeds(
+def test_pages_memos_shelf_settings_and_feeds(
     client: TestClient, db_session: Session
 ) -> None:
     _admin_setup(client, db_session)
@@ -390,18 +390,6 @@ def test_pages_memos_shelf_links_settings_and_feeds(
     public_shelf = client.get("/api/v1/public/shelf").json()
     assert public_shelf["items"][0]["title"] == "设计心理学"
     assert public_shelf["items"][0]["rating"] == 9
-
-    active = client.post(
-        "/api/v1/links",
-        json={"name": "述尔", "url": "https://are.ink", "description": "示例友链"},
-    )
-    assert active.status_code == 201
-    client.post(
-        "/api/v1/links",
-        json={"name": "隐藏友链", "url": "https://example.com", "is_active": False},
-    )
-    public_links = client.get("/api/v1/public/links").json()["items"]
-    assert [item["name"] for item in public_links] == ["述尔"]
 
     # Settings (site/social/appearance).
     updated = client.put(
@@ -581,10 +569,22 @@ def test_media_oss_storage_uses_oss_only(
 
     original_key = f"media/{saved.storage_key}"
     thumb_key = f"media/thumbnails/{saved.storage_key}"
-    assert set(fake_bucket.objects) == {original_key, thumb_key}
-    for data, headers in fake_bucket.objects.values():
-        assert data.startswith(b"RIFF")
-        assert headers["Content-Type"] == "image/webp"
+    stem = saved.storage_key.rsplit(".", 1)[0]
+    variant_keys = {
+        f"media/thumbnails/{stem}-320.webp",
+        f"media/thumbnails/{stem}-320.avif",
+        f"media/thumbnails/{stem}-640.avif",
+        f"media/thumbnails/{stem}-1280.webp",
+        f"media/thumbnails/{stem}-1280.avif",
+    }
+    expected_keys = {original_key, thumb_key} | variant_keys
+    assert set(fake_bucket.objects) == expected_keys
+    for key, (data, headers) in fake_bucket.objects.items():
+        assert data.startswith(b"RIFF") or data.startswith(b"\x00\x00\x00")
+        if key.endswith(".avif"):
+            assert headers["Content-Type"] == "image/avif"
+        else:
+            assert headers["Content-Type"] == "image/webp"
         assert headers["Cache-Control"] == "public, max-age=31536000, immutable"
     assert media_module.media_url(saved.storage_key) == (
         f"https://test-bucket.oss-cn-test.aliyuncs.com/{original_key}"
@@ -594,7 +594,7 @@ def test_media_oss_storage_uses_oss_only(
     )
     assert list(tmp_path.rglob("*")) == []
     media_module.delete_media_file(saved.storage_key)
-    assert set(fake_bucket.deleted) == {original_key, thumb_key}
+    assert set(fake_bucket.deleted) == expected_keys
 
 
 def test_profile_password_and_overview(client: TestClient, db_session: Session) -> None:

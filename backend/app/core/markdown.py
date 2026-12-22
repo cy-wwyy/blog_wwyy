@@ -5,6 +5,7 @@ from __future__ import annotations
 import html as html_lib
 import re
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 import nh3
 from markdown_it import MarkdownIt
@@ -12,6 +13,7 @@ from markdown_it.rules_inline import StateInline
 from markdown_it.token import Token
 from mdit_py_plugins.container import container_plugin
 from mdit_py_plugins.deflist import deflist_plugin
+from mdit_py_plugins.dollarmath import dollarmath_plugin
 from mdit_py_plugins.footnote import footnote_plugin
 from mdit_py_plugins.front_matter import front_matter_plugin
 from mdit_py_plugins.tasklists import tasklists_plugin
@@ -20,6 +22,13 @@ from pygments.formatters.html import HtmlFormatter
 from pygments.lexers import get_lexer_by_name
 from pygments.lexers.special import TextLexer
 from pygments.util import ClassNotFound
+
+from app.core.media import (
+    ORIGINAL_MAX_SIZE,
+    media_srcset,
+    media_url,
+    storage_key_from_media_url,
+)
 
 ALLOWED_TAGS = {
     "a",
@@ -41,15 +50,18 @@ ALLOWED_TAGS = {
     "h5",
     "h6",
     "hr",
+    "iframe",
     "img",
     "input",
     "li",
     "mark",
     "ol",
     "p",
+    "picture",
     "pre",
     "s",
     "section",
+    "source",
     "span",
     "strong",
     "sub",
@@ -63,13 +75,43 @@ ALLOWED_TAGS = {
     "tr",
     "u",
     "ul",
+    "video",
 }
 
 ALLOWED_ATTRIBUTES: dict[str, set[str]] = {
     "*": {"class", "id"},
     "a": {"href", "title", "target", "rel"},
-    "img": {"src", "alt", "title", "loading"},
+    "img": {
+        "src",
+        "alt",
+        "title",
+        "loading",
+        "srcset",
+        "sizes",
+        "decoding",
+        "width",
+        "height",
+    },
     "input": {"type", "checked", "disabled", "class"},
+    "iframe": {
+        "src",
+        "title",
+        "loading",
+        "allowfullscreen",
+        "allow",
+        "frameborder",
+        "referrerpolicy",
+    },
+    "video": {
+        "src",
+        "controls",
+        "poster",
+        "preload",
+        "playsinline",
+        "muted",
+        "loop",
+    },
+    "source": {"srcset", "sizes", "type", "media", "src"},
     "div": {"data-lang"},
     "ol": {"start"},
     "th": {"align", "colspan", "rowspan"},
@@ -145,6 +187,13 @@ def _render_fence(
     token = tokens[idx]
     info = token.info.strip()
     lang = info.split()[0] if info else ""
+    if lang == "mermaid":
+        code = token.content.rstrip("\n")
+        return f'<div class="mermaid">{html_lib.escape(code)}</div>\n'
+    if lang in {"video", "embed"}:
+        url = token.content.strip().splitlines()[0].strip() if token.content.strip() else ""
+        embed = _video_embed_html(url) or (_link_card_html(url) if url else "")
+        return f"{embed}\n" if embed else ""
     try:
         lexer = get_lexer_by_name(lang, stripnl=False, ensurenl=False)
     except ClassNotFound:
@@ -249,6 +298,7 @@ def _build_markdown() -> MarkdownIt:
     )
     md.enable(["table", "strikethrough"])
     md.inline.ruler.after("emphasis", "mark", _mark_inline)
+    md.use(dollarmath_plugin, allow_space=True, double_inline=True)
     md.use(footnote_plugin)
     md.use(tasklists_plugin)
     md.use(deflist_plugin)
@@ -281,12 +331,237 @@ def _build_markdown() -> MarkdownIt:
 
 _markdown = _build_markdown()
 
+_COMMENT_TAGS = {
+    "a",
+    "blockquote",
+    "br",
+    "code",
+    "del",
+    "em",
+    "li",
+    "ol",
+    "p",
+    "pre",
+    "strong",
+    "ul",
+}
+_COMMENT_ATTRIBUTES = {
+    "a": {"href", "title", "target", "rel"},
+}
+
+
+def _build_comment_markdown() -> MarkdownIt:
+    md = MarkdownIt(
+        "commonmark",
+        {"html": False, "linkify": True, "breaks": True},
+    )
+    md.enable(["strikethrough"])
+    renderer = cast(Any, md.renderer)
+
+    def render_link_open(
+        tokens: list[Token], idx: int, options: Any, env: Any
+    ) -> str:
+        token = tokens[idx]
+        href = str(token.attrGet("href") or "")
+        if href.startswith(("http://", "https://")):
+            token.attrSet("target", "_blank")
+            token.attrSet("rel", "noopener noreferrer nofollow ugc")
+        return renderer.renderToken(tokens, idx, options, env)
+
+    renderer.rules["link_open"] = render_link_open
+    return md
+
+
+_comment_markdown = _build_comment_markdown()
+
+
+def render_comment_markdown(content: str) -> str:
+    """Render a comment with a reduced Markdown feature set and safe HTML."""
+    raw_html = _comment_markdown.render(content or "")
+    return nh3.clean(
+        raw_html,
+        tags=_COMMENT_TAGS,
+        attributes=_COMMENT_ATTRIBUTES,
+        url_schemes={"http", "https", "mailto"},
+        link_rel=None,
+    )
+
+_IMG_TAG_RE = re.compile(r"<img\b[^>]*>")
+_P_IMG_ONLY_RE = re.compile(r"^\s*(?:(?:<picture>.*?</picture>)|(?:<img\b[^>]*>))\s*$", re.S)
+_PARAGRAPH_RE = re.compile(r"<p>(.*?)</p>", re.S)
+_PICTURE_OR_IMG_RE = re.compile(r"<picture>.*?</picture>|<img\b[^>]*>", re.S)
+_ATTR_RE_CACHE: dict[str, re.Pattern[str]] = {}
+
+
+def _html_attr(tag: str, name: str) -> str | None:
+    pattern = _ATTR_RE_CACHE.get(name)
+    if pattern is None:
+        pattern = re.compile(rf'\b{name}="([^"]*)"')
+        _ATTR_RE_CACHE[name] = pattern
+    match = pattern.search(tag)
+    if not match:
+        return None
+    return html_lib.unescape(match.group(1))
+
+
+def _enhance_img_tag(tag: str) -> str:
+    src = _html_attr(tag, "src")
+    storage_key = storage_key_from_media_url(src or "")
+    if not storage_key:
+        return tag
+    sizes = "(max-width: 768px) 100vw, 780px"
+    webp_srcset = (
+        f"{media_srcset(storage_key, 'webp')}, "
+        f"{media_url(storage_key)} {ORIGINAL_MAX_SIZE}w"
+    )
+    avif_srcset = media_srcset(storage_key, "avif")
+    extra = ""
+    if ' decoding="' not in tag:
+        extra += ' decoding="async"'
+    if ' srcset="' not in tag:
+        extra += f' srcset="{webp_srcset}" sizes="{sizes}"'
+    enhanced_img = tag[:-1] + extra + ">"
+    return (
+        "<picture>"
+        f'<source type="image/avif" srcset="{avif_srcset}" sizes="{sizes}">'
+        f"{enhanced_img}"
+        "</picture>"
+    )
+
+
+def _figure_caption(item: str) -> str:
+    title = _html_attr(item, "title")
+    if not title or not title.strip():
+        return ""
+    return f"<figcaption>{html_lib.escape(title.strip())}</figcaption>"
+
+
+_P_LINK_ONLY_RE = re.compile(
+    r'^\s*<a\s+href="([^"]+)"[^>]*>(.*?)</a>\s*$', re.S
+)
+_BV_ID_RE = re.compile(r"(BV[0-9A-Za-z]{10})")
+_YOUTUBE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
+_VIDEO_EXTENSIONS = (".mp4", ".webm", ".ogg", ".mov")
+
+
+def _video_embed_html(url: str) -> str | None:
+    if not url.startswith(("http://", "https://")):
+        return None
+    parsed = urlsplit(url)
+    host = parsed.netloc.lower().removeprefix("www.")
+    escaped_url = html_lib.escape(url, quote=True)
+    if host == "bilibili.com" or host.endswith(".bilibili.com"):
+        match = _BV_ID_RE.search(parsed.path + "?" + parsed.query)
+        if match:
+            bvid = match.group(1)
+            src = (
+                "https://player.bilibili.com/player.html"
+                f"?bvid={bvid}&page=1&high_quality=1&danmaku=0"
+            )
+            return (
+                '<div class="video-embed"><iframe '
+                f'src="{html_lib.escape(src, quote=True)}" '
+                'title="Bilibili 视频" loading="lazy" '
+                'frameborder="0" allowfullscreen '
+                'referrerpolicy="no-referrer"></iframe></div>'
+            )
+    if host in {"youtube.com", "youtu.be", "m.youtube.com"}:
+        video_id = ""
+        if host == "youtu.be":
+            video_id = parsed.path.strip("/").split("/")[0]
+        else:
+            from_query = [
+                part.split("=", 1)[1]
+                for part in parsed.query.split("&")
+                if part.startswith("v=") and "=" in part
+            ]
+            if from_query:
+                video_id = from_query[0]
+            elif parsed.path.startswith(("/embed/", "/shorts/")):
+                segments = parsed.path.strip("/").split("/")
+                video_id = segments[1] if len(segments) >= 2 else ""
+        if _YOUTUBE_ID_RE.match(video_id):
+            src = f"https://www.youtube.com/embed/{video_id}"
+            return (
+                '<div class="video-embed"><iframe '
+                f'src="{src}" title="YouTube 视频" loading="lazy" '
+                'frameborder="0" allow="accelerometer; autoplay; clipboard-write; '
+                'encrypted-media; gyroscope; picture-in-picture" allowfullscreen '
+                'referrerpolicy="no-referrer"></iframe></div>'
+            )
+    if parsed.path.lower().endswith(_VIDEO_EXTENSIONS):
+        return (
+            '<div class="video-embed video-embed--native">'
+            f'<video controls preload="metadata" playsinline src="{escaped_url}">'
+            "</video></div>"
+        )
+    return None
+
+
+def _link_card_html(url: str) -> str:
+    parsed = urlsplit(url)
+    host = parsed.netloc or url
+    return (
+        '<div class="link-embed">'
+        f'<a href="{html_lib.escape(url, quote=True)}" target="_blank" '
+        'rel="noopener noreferrer">'
+        f'<span class="link-embed__host">{html_lib.escape(host)}</span>'
+        f'<span class="link-embed__url">{html_lib.escape(url)}</span>'
+        '<span class="link-embed__arrow" aria-hidden="true">↗</span>'
+        "</a></div>"
+    )
+
+
+def _wrap_image_paragraphs(raw_html: str) -> str:
+    def replace_paragraph(match: re.Match[str]) -> str:
+        inner = match.group(1)
+        stripped = inner.strip()
+        if not stripped:
+            return match.group(0)
+        if _P_IMG_ONLY_RE.match(inner):
+            items = _PICTURE_OR_IMG_RE.findall(inner)
+            if not items:
+                return match.group(0)
+            if len(items) == 1:
+                item = items[0]
+                return (
+                    f'<figure class="article-figure">{item}'
+                    f"{_figure_caption(item)}</figure>"
+                )
+            figures = "".join(
+                f'<figure class="article-gallery__item">{item}'
+                f"{_figure_caption(item)}</figure>"
+                for item in items
+            )
+            return f'<div class="article-gallery">{figures}</div>'
+        link_match = _P_LINK_ONLY_RE.match(inner)
+        if link_match:
+            href = html_lib.unescape(link_match.group(1))
+            text = html_lib.unescape(_TAG_PATTERN.sub("", link_match.group(2))).strip()
+            if href.startswith(("http://", "https://")) and text == href:
+                embed = _video_embed_html(href)
+                return embed if embed else _link_card_html(href)
+        if "<" not in stripped:
+            url = html_lib.unescape(stripped)
+            if re.match(r"^https?://\S+$", url):
+                embed = _video_embed_html(url)
+                return embed if embed else _link_card_html(url)
+        return match.group(0)
+
+    return _PARAGRAPH_RE.sub(replace_paragraph, raw_html)
+
+
+def _enhance_images_html(raw_html: str) -> str:
+    with_pictures = _IMG_TAG_RE.sub(lambda match: _enhance_img_tag(match.group(0)), raw_html)
+    return _wrap_image_paragraphs(with_pictures)
+
 
 def render_markdown(content: str) -> str:
     """Render Markdown to sanitized HTML."""
     raw_html = _markdown.render(content or "")
+    enhanced_html = _enhance_images_html(raw_html)
     return nh3.clean(
-        raw_html,
+        enhanced_html,
         tags=ALLOWED_TAGS,
         attributes=ALLOWED_ATTRIBUTES,
         url_schemes={"http", "https", "mailto"},
@@ -332,6 +607,32 @@ def make_excerpt(content: str, limit: int = 120) -> str:
     if len(text) <= limit:
         return text
     return text[:limit].rstrip() + "…"
+
+
+def make_search_snippet(content: str, query: str, limit: int = 140) -> str:
+    """Return a plain-text excerpt centered around the first match of query."""
+    text = plain_text(content)
+    needle = query.strip()
+    if not text:
+        return ""
+    if not needle:
+        return make_excerpt(text, limit)
+    index = text.lower().find(needle.lower())
+    if index == -1:
+        return make_excerpt(text, limit)
+    if len(text) <= limit:
+        return text
+    half = max(0, (limit - len(needle)) // 2)
+    start = max(0, index - half)
+    end = min(len(text), start + limit)
+    if end - start < limit:
+        start = max(0, end - limit)
+    snippet = text[start:end].strip()
+    if start > 0:
+        snippet = "…" + snippet
+    if end < len(text):
+        snippet = snippet + "…"
+    return snippet
 
 
 def reading_minutes(content: str) -> int:

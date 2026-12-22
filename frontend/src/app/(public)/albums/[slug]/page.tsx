@@ -10,6 +10,7 @@ import {
   type AlbumDetailPublic,
   type SiteConfigPublic,
 } from "@/lib/public-api";
+import { FEED_ALTERNATE_TYPES } from "@/lib/feeds";
 import { resolveTheme } from "@/themes/registry";
 
 export const instant = false;
@@ -27,7 +28,7 @@ export async function generateMetadata({
     return {
       title: data.title,
       description: data.description ?? `相册「${data.title}」`,
-      alternates: { canonical: `/albums/${data.slug}` },
+      alternates: { canonical: `/albums/${data.slug}`, types: FEED_ALTERNATE_TYPES },
       openGraph: data.cover_url ? { images: [data.cover_url] } : undefined,
     };
   } catch {

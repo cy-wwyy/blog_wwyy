@@ -1,6 +1,50 @@
 # 项目状态与交接说明
 
-> 更新时间：2026-12-22（新增相册缩略图与相册照片动态加载；此前 2026-12-20 第二轮功能打磨、相册板块、移除系列、足迹板块与官方地图替换均已完成并提交推送）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+> 更新时间：2026-12-23（新增 AI 配置入口页；12-22 完成后台精简与备份恢复入口、默认主题改 HarmonyHues 浅色、隐藏语言切换、完成功能补齐批次 22 项、移除友链板块；此前新增相册缩略图与相册照片动态加载；2026-12-20 第二轮功能打磨、相册板块、移除系列、足迹板块与官方地图替换均已完成并提交推送）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+
+## AI 配置入口（2026-12-23）
+
+- 调研 Halo：AI 功能不是系统原生，而是官方应用市场插件——`AI 助手`（app-riNgb，要求 Halo ≥ 2.26.0），依赖统一的模型基础插件 `AI Foundation`（app-acslk9nu，管理供应商 / 模型 / 代理）；`AI 助手` 插件设置负责功能开关与模型绑定，知识库 / 问答应用 / 前台场景在 Console 的「智能问答」菜单。Copilot、文章属性生成、文章总结免费；Editor Agent 与新建知识库 / 问答应用需专业版/商城版许可证。
+- 本站新增独立 `/admin/ai`「AI 配置」入口页（侧栏「设置」分组 + 顶栏面包屑），仅做配置入口，暂不接入编辑器、文章生成、搜索或前台问答：
+  - 模型服务：全局代理、供应商（名称 / 类型 / Base URL / API Key / 启用）与模型（所属供应商 / 模型 ID / 显示名称 / capabilities / 启用）。
+  - 助手功能：Copilot、文章属性生成（可勾选生成字段）、文章自动总结、Editor Agent、RAG 智能问答的启用开关与模型绑定，并标注免费 / 需许可证。
+  - 智能问答：知识库（嵌入模型 / 向量维度 / 内容范围）、问答应用（知识库 / 聊天模型 / 开场白 / 系统提示词 / Top K / 相似度阈值 / 启用），以及搜索弹窗 / 全局悬浮气泡 / 编辑器问答面板的「待接入」入口预留。
+- 后端：新增 `AISettings` 等模型（`providers` / `models` / `features` / `knowledge_bases` / `qa_apps`，含引用与 URL 校验），注册为 `site_settings` 的 `ai` 键并仅在 `AdminSettingsPublic.ai` 返回（公开 `/public/site` 不暴露；API Key 也不是公开字段）；前端 `schema.d.ts` 已重新生成。
+- 供应商测试与模型发现（2026-12-23 追加）：新增 `GET` 探测逻辑 `app/core/ai_provider.py` 与 `POST /api/v1/ai/providers/test`（测试连接，返回 success/message/latency_ms/model_count）、`POST /api/v1/ai/providers/models`（获取可用模型列表，失败 422）；支持 OpenAI 兼容 `/models`、无版本前缀时回退 `/v1/models`、Ollama 原生 `/api/tags`，支持全局代理与 Bearer API Key，区分 401/403 认证失败、超时、连接错误、404 等中文提示。前端供应商卡片提供「测试连接 / 获取模型」，弹窗内也可测试并拉取模型列表，支持搜索、勾选/全选/清空，保存后自动添加到模型列表并按 ID 推断 chat/embedding/rerank/image 能力（已有模型保留能力设置）。
+- 验证：`backend/tests/api/test_ai_settings.py`（默认值、持久化、部分更新、公开接口隔离、非法引用 / URL / 代理 422）与 `backend/tests/api/test_ai_provider.py`（连接测试、模型发现、回退、Ollama、401/404/代理错误、Copilot 续写请求/回退/错误）；Playwright 使用本地 mock 供应商验证测试连接成功/401 失败、拉取 3 个模型并勾选 2 个保存刷新后仍存在、能力推断正确；验证数据已重置为默认空配置。
+- 编辑器 Copilot 集成（2026-12-23）：后端新增 `POST /api/v1/ai/copilot/complete`，读取 `features.copilot` 开关与绑定模型，校验模型/供应商启用状态，通过 OpenAI 兼容 `/chat/completions`（无版本前缀回退 `/v1/chat/completions`）调用所选模型；上下文带 `<CURSOR>` 标记，限制前文 4000 字/后文 1000 字，提示词要求只输出续写内容并清理整段代码围栏、重复前导换行；上游错误返回明确中文 502。前端在 MDXEditor 富文本模式（DOM 选区上下文 + 固定定位 ghost text + `insertMarkdown` 插入）与源码/差异 CodeMirror 模式（StateField/Decoration/ViewPlugin + `Tab` 接受、`Esc` 忽略、输入/移动光标/失焦取消）均接入内联补全：停顿 650ms 触发、AbortController 取消旧请求、IME 组合输入期间不触发、失败静默不打断编辑、Copilot 未启用时不发请求。Playwright 用本地 mock 验证富文本与源码模式 ghost text 展示、Tab 插入、Esc 忽略，以及请求包含 `mock-chat` 模型与 `<CURSOR>` 上下文。
+
+## 后台侧边栏精简与备份恢复入口（2026-12-22）
+
+- 草稿箱合并进「文章」：移除了侧边栏/快捷入口/面包屑中的独立草稿箱项；文章页新增「全部 / 已发布 / 草稿 / 定时发布」标签切换（支持 `/admin/posts?status=draft`），`/admin/drafts` 重定向到草稿筛选。
+- 删除「内容导入」功能：移除后端 `admin_import.py`、`core/markdown_import.py`、`MarkdownImport*` 模型/配置与 `pyyaml` 依赖，移除前端导入页面/视图/hook 及侧栏入口；`frontend/src/lib/api/schema.d.ts` 已重新生成。
+- 新增独立「备份恢复」后台页 `/admin/backup`（侧边栏入口替换原内容导入位置）：保留当前博客 JSON 备份、Markdown 压缩包导出、JSON 备份合并/覆盖恢复、定时备份快照管理与下载/删除；原「站点设置」中的备份卡片已移除，统一到该页面。
+- 修复统计热门排行同阅读量时的排序稳定性（按 post_id 作为次序 tie-breaker）。
+- 验证：后端 ruff/ty 与 pytest 通过；前端 `tsc --noEmit`、`lint` 通过；浏览器验证侧边栏、草稿筛选、`/admin/drafts` 跳转、备份恢复页与旧导入接口 404。
+
+## 默认主题改为 HarmonyHues 浅色（2026-12-22）
+
+- 默认公开主题改为 `harmony`（HarmonyHues），默认浅色模式：后端 `AppearanceSettings.theme` 默认值、`seed_demo.py`、前端 `themes/catalog.ts` 与 `themes/registry.ts` 的 `DEFAULT_THEME_ID` 均已更新。
+- 新增数据迁移 `b1c2d3e4f5a6_default_theme_harmony.py`：将已有 `site_settings.appearance.theme` 为 `flavor` 或空值的站点迁移为 `harmony`（保留 tokens），已应用到开发库。
+- 验证：新浏览器上下文打开首页为 `.theme-harmony`、`data-mode="light"`、背景 `rgb(243, 241, 237)`；后端 ruff/ty 与 `test_content.py` 通过，前端 `tsc --noEmit`、`lint` 通过。
+- 语言切换入口已按用户要求隐藏，默认固定中文。
+
+## 功能补齐批次（2026-12-22，待用户统一验收）
+
+按 `.scratch/feature-batch-checklist.md` 逐项完成并逐项做了后端测试与 Playwright/HTTP 验证（每项验证脚本在 `.scratch/verify/f01..f22*.cjs`）：
+
+- 内容与互动：pg_trgm 全文搜索相关度/分页/摘要片段；文章回收站（软删除/恢复/彻底删除/清空）；定时发布立即发布与取消；页面/闪念预览 token 与发布开关；图片 WebP/AVIF 多尺寸变体、alt/caption、批量删除、孤立媒体清理、图片说明与图集布局；Mermaid/KaTeX/视频与外链嵌入；评论分页、Markdown、表情、关键词/链接/频率限制、评论者删除、回复邮件通知；RSS 全文/分类/标签、Atom、JSON Feed；邮件双确认订阅、退订、后台列表与新文章通知；动态 OG 图；稍后读、字号、分享二维码与更多渠道；备份导入/恢复与定时快照及后台管理；媒体后台批量操作与草稿箱；版本历史扩展到页面/闪念/相册/书影；单篇/页面 SEO 覆盖、301 重定向管理、sitemap 提交；单篇趋势/来源 Referer/周期热门统计；登录失败限流、会话设备管理、操作审计日志。
+- 站点与工程：自定义 CSS/head/导航链接/主题 token 覆盖；Markdown zip 导入（已于同日按用户要求整体移除，改为独立备份恢复入口）；安全响应头（Next/后端，含 HSTS 按 https 判断）、GitHub Actions CI（`.github/workflows/ci.yml`）、可选 `SENTRY_DSN` 错误上报、请求 ID 与结构化请求日志、前端错误边界上报（`/api/v1/public/client-errors`）；旧媒体地址重定向（OSS 模式 301 到 OSS URL，legacy `.jpg/.png/.gif` → `.webp`，本地模式旧地址缺文件时 301 到 `.webp`）；最小可用 i18n 框架（`src/lib/i18n`，`zh`/`en` 字典、cookie `blog_locale`、`LocaleProvider`/`useTranslations`，已接入两套主题导航/页脚/搜索/分享/字号/主题切换；内容本身仍保持原文语言；按用户要求当前隐藏语言切换入口并固定默认中文，框架保留待后续启用）。
+- 新增后端依赖：`pyyaml`、`sentry-sdk`；前端新增 `mermaid`、`katex`、`qrcode`（此前各项已加）。新增迁移已全部 `uv run alembic upgrade head` 到开发库；`frontend/src/lib/api/schema.d.ts` 已重新生成。
+- 验证：`cd backend && uv run ruff check app scripts tests`、`uv run ty check app`、`uv run pytest`（83 passed）；`cd frontend && npx tsc --noEmit`、`npm run lint` 均通过；22 项浏览器/HTTP 验证全部通过。开发环境前端/后端 dev server 仍在运行（端口 3000/8000，仅 db 容器运行）。
+
+## 友链功能移除（2026-12-22）
+
+- 用户决定不再需要「友链」功能，整个板块删除。
+- 后端：删除 `FriendLink` 模型及所有 `FriendLink*` schema、`admin_content.py` 的 `/api/v1/links*` CRUD 与 `_validate_url`、`public.py` 的 `GET /api/v1/public/links` 与 sitemap 中的 `/links`、`admin_backup.py` 导出中的 `friend_links`、`admin_settings.py` 概览中的 `friend_links` 计数；`seed_demo.py` 不再生成友链（同时删除只用于友链头像的 `_make_avatar`），媒体迁移/转换脚本中的 FriendLink 引用一并清理。
+- 迁移：新增 `e7b3d1f4a2c8_remove_friend_links.py`（`d4e7a1c9b2f6` → 新），删除 `friend_links` 表；已 `uv run alembic upgrade head` 到开发库。
+- 前端：删除 `/links`、`/admin/links` 路由页；删除 Flavor / HarmonyHues 的 Links 页面组件、主题类型 `Links`、Flavor 顶栏与页脚、两套主题对应 CSS；后台删除侧栏/面包屑/概览快捷入口及 `use-content.ts` 友链 hooks、`public-api.ts` 的 `getLinks`；`shelf-links-views.tsx` 去掉 `AdminLinksView` 后改名为 `shelf-view.tsx`。`frontend/src/lib/api/schema.d.ts` 已按新后端 OpenAPI 重新生成。
+- 测试：`test_content.py` 移除友链断言并改名为 `test_pages_memos_shelf_settings_and_feeds`；`GLOSSARY.md` 删除 Friend link 词条。按约定未运行测试，由用户验收。
 
 ## 相册缩略图与动态加载（2026-12-22）
 

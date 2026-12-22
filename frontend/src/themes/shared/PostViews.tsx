@@ -25,6 +25,8 @@ export function PostViews({
     let cancelled = false;
     fetch(`/api/v1/public/posts/${encodeURIComponent(slug)}/view`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ referrer: document.referrer || null }),
     })
       .then((response) => (response.ok ? response.json() : null))
       .then((data: { views?: number } | null) => {

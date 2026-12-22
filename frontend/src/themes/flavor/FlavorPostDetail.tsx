@@ -87,7 +87,9 @@ export function FlavorPostDetail({
             />
           ) : null}
         </div>
-        {!post.locked && !preview ? <ShareBar title={post.title} /> : null}
+        {!post.locked && !preview ? (
+          <ShareBar title={post.title} slug={post.slug} showReadLater />
+        ) : null}
 
       {post.related.length > 0 ? (
         <section className="related-posts" aria-labelledby="related-posts-title">

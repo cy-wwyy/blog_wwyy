@@ -4,7 +4,7 @@ Usage (from the backend directory):
     uv run python -m scripts.seed_demo --reset
 
 The script populates the admin account (arya / 123456), site settings, media,
-categories, tags, posts, pages, memos, shelf items, friend links, comments and
+categories, tags, posts, pages, memos, shelf items, comments and
 notifications. Use --reset to wipe existing content first.
 """
 
@@ -15,7 +15,6 @@ import hashlib
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from PIL import Image, ImageDraw
 from sqlalchemy import delete
 from sqlmodel import Session, select
 
@@ -27,7 +26,6 @@ from app.models import (
     Comment,
     CommentLike,
     CommentStatus,
-    FriendLink,
     Media,
     Memo,
     Notification,
@@ -76,18 +74,6 @@ def _media_from_bytes(
 def _media_from_asset(session: Session, uploader_id, filename: str) -> Media:
     data = (ASSETS_DIR / filename).read_bytes()
     return _media_from_bytes(session, uploader_id, data, filename)
-
-
-def _make_avatar(session: Session, uploader_id, name: str, color: str, letter: str) -> Media:
-    import io
-
-    image = Image.new("RGB", (96, 96), color)
-    draw = ImageDraw.Draw(image)
-    draw.ellipse((8, 8, 88, 88), fill="#ffffff")
-    draw.text((40, 38), letter.upper(), fill=color)
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
-    return _media_from_bytes(session, uploader_id, buffer.getvalue(), f"avatar-{letter}.png")
 
 
 def _article(intro: str, sections: list[tuple[str, list[str]]]) -> str:
@@ -634,7 +620,6 @@ def _clear_content(session: Session) -> None:
         PostTag,
         Post,
         ShelfItem,
-        FriendLink,
         Page,
         Memo,
         Media,
@@ -710,7 +695,7 @@ def seed(session: Session, *, reset: bool) -> None:
     for key, value in (
         ("site", site_value),
         ("social", social_value),
-        ("appearance", {"theme": "flavor"}),
+        ("appearance", {"theme": "harmony"}),
     ):
         existing = session.get(SiteSetting, key)
         if existing is None:
@@ -843,29 +828,6 @@ def seed(session: Session, *, reset: bool) -> None:
                 status=status,
                 review=review,
                 finished_at=finished_at,
-            )
-        )
-    session.commit()
-
-    # Friend links
-    link_specs = [
-        ("微云", "https://weiyun.xin", "微云的个人博客", "W", "#ff3546"),
-        ("Gridea Pro", "https://gridea.pro", "简洁的桌面端静态博客客户端", "G", "#2563eb"),
-        ("Typecho", "https://typecho.org", "轻量级开源博客程序", "T", "#0ea5e9"),
-        ("BIIBII", "https://biibii.cn", "记录生活中的技术脉搏", "B", "#f59e0b"),
-        ("少数派", "https://sspai.com", "高效工作，品质生活", "S", "#e11d48"),
-        ("GitHub", "https://github.com/Tespera", "我的开源项目与代码", "H", "#111827"),
-    ]
-    for index, (name, url, description, letter, color) in enumerate(link_specs):
-        avatar = _make_avatar(session, admin.id, name, color, letter)
-        session.add(
-            FriendLink(
-                name=name,
-                url=url,
-                description=description,
-                avatar_url=media_url(avatar.storage_key),
-                sort_order=index,
-                is_active=True,
             )
         )
     session.commit()
@@ -1007,7 +969,7 @@ def seed(session: Session, *, reset: bool) -> None:
 
     print("Seed complete:")
     print(f"  categories: {len(CATEGORIES)}  tags: {len(TAGS)}  posts: {len(POSTS) + len(EXTRA_POSTS)}")
-    print(f"  memos: {len(memo_texts)}  shelf: {len(shelf_items)}  links: {len(link_specs)}")
+    print(f"  memos: {len(memo_texts)}  shelf: {len(shelf_items)}")
     print("  admin login: arya / 123456")
 
 

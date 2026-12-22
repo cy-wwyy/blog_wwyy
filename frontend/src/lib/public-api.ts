@@ -25,9 +25,6 @@ export type MemoPublic = components["schemas"]["MemoPublic"];
 export type MemoPublicListResponse = components["schemas"]["MemoPublicListResponse"];
 export type ShelfItemPublic = components["schemas"]["ShelfItemPublic"];
 export type ShelfListPublicResponse = components["schemas"]["ShelfListPublicResponse"];
-export type FriendLinkPublic = components["schemas"]["FriendLinkPublic"];
-export type FriendLinkPublicListResponse =
-  components["schemas"]["FriendLinkPublicListResponse"];
 export type CommentPublic = components["schemas"]["CommentPublic"];
 export type CommentListResponse = components["schemas"]["CommentListResponse"];
 export type PostBrief = components["schemas"]["PostBrief"];
@@ -109,6 +106,18 @@ export function getPreviewPost(id: string, token: string): Promise<PostDetailPub
     `/public/preview/${encodeURIComponent(id)}`,
     { query: { token } }
   );
+}
+
+export function getPreviewPage(id: string, token: string): Promise<PagePublic> {
+  return publicApiGet<PagePublic>(`/public/preview/page/${encodeURIComponent(id)}`, {
+    query: { token },
+  });
+}
+
+export function getPreviewMemo(id: string, token: string): Promise<MemoPublic> {
+  return publicApiGet<MemoPublic>(`/public/preview/memo/${encodeURIComponent(id)}`, {
+    query: { token },
+  });
 }
 
 export function getRandomPost(): Promise<RandomPostResponse> {
@@ -199,8 +208,14 @@ export function getTag(slug: string, page = 1, pageSize = 10): Promise<TagPostsR
   });
 }
 
-export function searchPosts(q: string): Promise<SearchResponse> {
-  return publicApiGet<SearchResponse>("/public/search", { query: { q, limit: 30 } });
+export function searchPosts(
+  q: string,
+  page = 1,
+  pageSize = 10
+): Promise<SearchResponse> {
+  return publicApiGet<SearchResponse>("/public/search", {
+    query: { q, page, page_size: pageSize },
+  });
 }
 
 export function getPage(slug: string): Promise<PagePublic> {
@@ -215,8 +230,4 @@ export function getMemos(page = 1): Promise<MemoPublicListResponse> {
 
 export function getShelf(): Promise<ShelfListPublicResponse> {
   return publicApiGet<ShelfListPublicResponse>("/public/shelf");
-}
-
-export function getLinks(): Promise<FriendLinkPublicListResponse> {
-  return publicApiGet<FriendLinkPublicListResponse>("/public/links");
 }

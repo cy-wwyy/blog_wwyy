@@ -1,20 +1,23 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 
 import { runningDays } from "@/lib/format";
+import { translate, type TranslationKey } from "@/lib/i18n/dictionaries";
 import type { ThemeShellProps } from "@/themes/types";
 
 import { FlavorHeader } from "./FlavorHeader";
 
-const FOOTER_NAV = [
-  { href: "/", label: "首页" },
-  { href: "/post", label: "博客" },
-  { href: "/footprints", label: "足迹" },
-  { href: "/albums", label: "相册" },
-  { href: "/memos", label: "闪念" },
-  { href: "/shelf", label: "书影" },
-  { href: "/guestbook", label: "留言" },
-  { href: "/links", label: "友链" },
-  { href: "/about", label: "关于" },
+const FOOTER_NAV: Array<{ href: string; key: TranslationKey }> = [
+  { href: "/", key: "nav.home" },
+  { href: "/post", key: "nav.blog" },
+  { href: "/footprints", key: "nav.footprints" },
+  { href: "/albums", key: "nav.albums" },
+  { href: "/memos", key: "nav.memos" },
+  { href: "/shelf", key: "nav.shelf" },
+  { href: "/read-later", key: "nav.readLater" },
+  { href: "/guestbook", key: "nav.guestbook" },
+  { href: "/subscribe", key: "nav.subscribe" },
+  { href: "/about", key: "nav.about" },
 ];
 
 function GitHubIcon() {
@@ -44,6 +47,7 @@ function RssIcon() {
 
 export function FlavorShell({
   site,
+  locale,
   categoryCount,
   tagCount,
   randomPost,
@@ -51,8 +55,15 @@ export function FlavorShell({
 }: ThemeShellProps) {
   const year = new Date().getFullYear();
   const days = runningDays(site.site.site_started_at);
+  const t = (key: TranslationKey, params?: Record<string, string | number>) =>
+    translate(locale, key, params);
+  const tokenStyle = Object.fromEntries(
+    Object.entries(site.appearance.tokens?.flavor ?? {}).filter(([key]) =>
+      key.startsWith("--")
+    )
+  ) as CSSProperties;
   return (
-    <div className="theme-flavor">
+    <div className="theme-flavor" style={tokenStyle}>
       <FlavorHeader
         site={site}
         categoryCount={categoryCount}
@@ -62,10 +73,10 @@ export function FlavorShell({
       <main className="site-main">{children}</main>
       <footer className="site-footer">
         <div className="footer-inner">
-          <nav className="footer-nav" aria-label="页脚导航">
+          <nav className="footer-nav" aria-label={t("nav.footer")}>
             {FOOTER_NAV.map((item) => (
               <Link key={item.href} href={item.href} className="footer-nav__link">
-                {item.label}
+                {t(item.key)}
               </Link>
             ))}
             {randomPost ? (
@@ -74,7 +85,7 @@ export function FlavorShell({
                 className="footer-nav__link"
                 title={randomPost.title}
               >
-                随便看看
+                {t("footer.random")}
               </Link>
             ) : null}
           </nav>
@@ -130,7 +141,7 @@ export function FlavorShell({
           <div className="footer-copyright">
             <p>
               © {year} {site.site.title}. {site.site.footer_text || "All rights reserved."}
-              {days ? ` · 已运行 ${days} 天` : ""}
+              {days ? ` · ${t("footer.runningDays", { days })}` : ""}
             </p>
             {site.site.icp_number ? (
               <p className="footer-icp">

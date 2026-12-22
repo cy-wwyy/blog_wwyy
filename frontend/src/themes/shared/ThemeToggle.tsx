@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { useTranslations } from "@/lib/i18n/client";
+
 type Mode = "dark" | "light";
 type Pref = Mode | "system";
 
@@ -100,6 +102,7 @@ export function ThemeToggle({
   defaultMode: Mode;
   className?: string;
 }) {
+  const t = useTranslations();
   const [pref, setPref] = useState<Pref>(defaultMode);
 
   useEffect(() => {
@@ -128,15 +131,19 @@ export function ThemeToggle({
   }
 
   const label =
-    pref === "system" ? "跟随系统" : pref === "light" ? "浅色" : "深色";
+    pref === "system"
+      ? t("theme.system")
+      : pref === "light"
+        ? t("theme.light")
+        : t("theme.dark");
 
   return (
     <button
       type="button"
       className={className}
       onClick={cycle}
-      aria-label={`当前主题：${label}，点击切换`}
-      title={`当前：${label}（点击切换 浅色 / 深色 / 跟随系统）`}
+      aria-label={t("theme.aria", { label })}
+      title={t("theme.title", { label })}
     >
       <span className="theme-toggle__sun">
         <SunIcon />

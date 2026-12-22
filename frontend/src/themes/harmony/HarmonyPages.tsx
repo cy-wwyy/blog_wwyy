@@ -24,7 +24,6 @@ import type {
   FootprintJourneyPageProps,
   FootprintsPageProps,
   GuestbookPageProps,
-  LinksPageProps,
   MemosPageProps,
   PageViewProps,
   PostListPageProps,
@@ -435,50 +434,6 @@ export function HarmonyShelf({ data }: ShelfPageProps) {
   );
 }
 
-export function HarmonyLinks({ data }: LinksPageProps) {
-  return (
-    <div>
-      <PageHeader title="友链" desc="一些值得常去看看的朋友。" />
-      <div className="hm-links-grid">
-        {data.items.map((link) => (
-          <a
-            key={link.id}
-            href={link.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hm-link-card"
-          >
-            {link.avatar_url ? (
-              <img
-                className="hm-link-avatar"
-                src={link.avatar_url}
-                alt={link.name}
-                loading="lazy"
-              />
-            ) : (
-              <span className="hm-link-avatar hm-link-avatar--text" aria-hidden="true">
-                {link.name.slice(0, 1)}
-              </span>
-            )}
-            <span className="hm-link-body">
-              <span className="hm-link-name">{link.name}</span>
-              {link.description ? (
-                <span className="hm-link-desc">{link.description}</span>
-              ) : null}
-            </span>
-            <span className="hm-link-arrow" aria-hidden="true">
-              ↗
-            </span>
-          </a>
-        ))}
-      </div>
-      {data.items.length === 0 ? (
-        <div className="hm-panel empty-state">还没有友链。</div>
-      ) : null}
-    </div>
-  );
-}
-
 export function HarmonySearch({ query, data, tags = [] }: SearchPageProps) {
   return (
     <div>
@@ -514,9 +469,12 @@ export function HarmonySearch({ query, data, tags = [] }: SearchPageProps) {
                   <div className="hm-search-item__title">
                     <Highlight text={item.title} query={query} />
                   </div>
-                  {item.summary ? (
+                  {item.excerpt || item.summary ? (
                     <div className="hm-search-item__excerpt">
-                      <Highlight text={item.summary} query={query} />
+                      <Highlight
+                        text={item.excerpt ?? item.summary ?? ""}
+                        query={query}
+                      />
                     </div>
                   ) : null}
                   <div className="hm-search-item__meta">
@@ -530,6 +488,15 @@ export function HarmonySearch({ query, data, tags = [] }: SearchPageProps) {
                 </Link>
               ))}
             </div>
+            <Pagination
+              page={data.page}
+              pages={data.pages}
+              hrefFor={(page) =>
+                page <= 1
+                  ? `/search?q=${encodeURIComponent(query)}`
+                  : `/search?q=${encodeURIComponent(query)}&page=${page}`
+              }
+            />
           </>
         ) : (
           <div className="hm-search-suggest">

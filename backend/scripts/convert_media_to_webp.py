@@ -23,7 +23,7 @@ from app.core.media import (
     media_path,
     write_thumbnail_from_bytes,
 )
-from app.models import FriendLink, Media, Memo, Page, Post, SiteSetting
+from app.models import Media, Memo, Page, Post, SiteSetting
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -81,11 +81,6 @@ def _rewrite_references(session: Session, old_key: str, new_key: str) -> int:
     for row in session.exec(select(Memo)).all():
         if row.content and old_key in row.content:
             row.content = row.content.replace(old_key, new_key)
-            session.add(row)
-            changed += 1
-    for row in session.exec(select(FriendLink)).all():
-        if row.avatar_url and old_key in row.avatar_url:
-            row.avatar_url = row.avatar_url.replace(old_key, new_key)
             session.add(row)
             changed += 1
     for row in session.exec(select(SiteSetting)).all():

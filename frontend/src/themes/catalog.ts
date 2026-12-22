@@ -31,7 +31,7 @@ export const THEME_CATALOG: ThemeCatalogItem[] = [
   },
 ];
 
-export const DEFAULT_THEME_ID = "flavor";
+export const DEFAULT_THEME_ID = "harmony";
 
 export function themeCatalogItem(id: string | undefined | null): ThemeCatalogItem {
   return (
