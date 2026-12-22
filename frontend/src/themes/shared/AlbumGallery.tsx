@@ -24,7 +24,7 @@ const ZOOM_SCALE = 2;
 const DRAG_THRESHOLD = 3;
 const OBJECT_EMPTY_RANGE = { start: 0, end: -1 };
 const SSR_FALLBACK_COUNT = 12;
-const SSR_EAGER_COUNT = 4;
+const SSR_EAGER_COUNT = 6;
 
 interface LayoutInfo {
   width: number;
@@ -572,15 +572,29 @@ export function AlbumGallery({
           ? visibleColumns.map((columnItems, columnIndex) =>
               renderColumn(columnItems, columnIndex)
             )
-          : items.slice(0, SSR_FALLBACK_COUNT).map((photo, photoIndex) => (
-              <AlbumPhotoTile
-                key={photo.id}
-                photo={photo}
-                index={photoIndex}
-                inViewport={photoIndex < SSR_EAGER_COUNT}
-                onOpen={openPhoto}
-              />
-            ))}
+          : items.slice(0, SSR_FALLBACK_COUNT).map((photo, photoIndex) =>
+              photoIndex < SSR_EAGER_COUNT ? (
+                <AlbumPhotoTile
+                  key={photo.id}
+                  photo={photo}
+                  index={photoIndex}
+                  inViewport
+                  onOpen={openPhoto}
+                />
+              ) : (
+                <div
+                  key={photo.id}
+                  className="album-photo-placeholder"
+                  style={{
+                    aspectRatio:
+                      photo.width && photo.height
+                        ? `${photo.width} / ${photo.height}`
+                        : "4 / 3",
+                  }}
+                  aria-hidden="true"
+                />
+              )
+            )}
       </div>
 
       {ready && hasMore && !loadError ? (
