@@ -11,6 +11,13 @@
 - 后台：媒体库、所有媒体选择器（含相册/足迹/封面等）、相册卡片/封面/照片卡片改用 `thumbnail_url ?? url`，灯箱与大图预览仍用原图；后台相册详情照片卡片按 24 张一批渐进渲染（滚动到底自动加载，提供「加载更多」按钮兜底），排序仍基于全量数据。
 - 测试：`test_content.py` 补充缩略图 URL/接口/删除断言；`test_features.py` 补充相册缩略图字段、`include_photos=false` 与分页接口断言（未运行，按约定由用户验收）。
 
+## 媒体迁移阿里云 OSS（2026-12-22）
+
+- 配置：`MEDIA_STORAGE=local|oss`（默认 local，测试/本地不变）；OSS 相关 env：`OSS_ENDPOINT`、`OSS_BUCKET`、`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET`、`OSS_MEDIA_PREFIX=media`、`OSS_PUBLIC_BASE_URL`。`compose.yml` backend 已透传这些变量，`.env.example` 已加注释；线上服务器 `.env` 已配置（Bucket `arya-blog`，`oss-cn-shenzhen`，公共读）。
+- 存储层：`app/core/media.py` 新增 `oss2` 依赖与 OSS 模式：上传时内存中生成 WebP 原图（≤2560 / q80）+ 640 缩略图，直接 `put_object` 到 `media/<hex>.webp`、`media/thumbnails/<hex>.webp`，对象带 `Content-Type: image/webp` 与 `Cache-Control: public, max-age=31536000, immutable`，**不再写本地文件**；删除媒体同步删除两个 OSS 对象；`media_url()` / `media_thumbnail_url()` 在 OSS 模式返回 OSS 绝对地址，数据库仍只存 `storage_key`。旧路由 `/api/v1/media/files/*`、`/thumbnails/*` 保留给 local 模式（不跳转；线上旧地址直接 404）。
+- 迁移脚本：`backend/scripts/migrate_media_to_oss.py`（默认 dry-run，`--apply` 上传并校验大小、重写 DB 中旧媒体 URL 引用，`--delete-local` 删除本地文件，支持并发 `--workers`）。2026-12-22 已对线上执行：189 张媒体上传 378 个对象（原图 132.8 MB + 缩略图 9.3 MB），全部校验通过；随后重建 backend 使用 OSS 配置，确认 OSS 公共读直链与 API/页面均返回 OSS URL；uploads 卷本地文件（189 原图 + 189 缩略图）已删除。生产 DB 无 Post/Page/Memo/FriendLink 引用需重写（仅相册引用媒体 ID）。
+- 验证：`uv run ruff check app scripts tests` 通过；在线上 backend 容器内用内存中 16×12 PNG 冒烟 `save_media_file` → OSS 对象存在、本地无文件 → `delete_media_file` 对象删除；Playwright 移动端相册页 12 张 SSR 图片全部来自 `arya-blog.oss-cn-shenzhen.aliyuncs.com` 并全部加载成功，水合后切为 18 张窗口化 masonry（两列 9/9），无控制台错误。旧地址未保留跳转（按要求直接用新地址）。
+
 ## 相册渲染重构与 WebP 压缩（2026-12-22）
 
 - 前台相册墙改为确定性 JS masonry（`frontend/src/themes/shared/album-masonry.ts`）：按图片宽高比（和说明文字估算高度）把照片按顺序分配到当前最矮的一列；分页追加只往列尾加新图，已有图片位置不变，刷新结果稳定。两套主题 CSS 去掉 `columns`，改为 flex 列容器（`--album-gap` / `--album-item-gap`），修掉移动端"先填满左列再右列"和追加/刷新后重新平衡导致顺序变化的问题。
