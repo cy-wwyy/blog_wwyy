@@ -22,6 +22,13 @@
 - 修复统计热门排行同阅读量时的排序稳定性（按 post_id 作为次序 tie-breaker）。
 - 验证：后端 ruff/ty 与 pytest 通过；前端 `tsc --noEmit`、`lint` 通过；浏览器验证侧边栏、草稿筛选、`/admin/drafts` 跳转、备份恢复页与旧导入接口 404。
 
+## 功能批次部署记录（2026-12-23）
+
+- 提交并推送：`949bcb2 Add blog feature batch, AI configuration, and editor Copilot` → `origin/master`。
+- 线上部署（`/opt/blog_wwyy`，`compose.yml` + `compose.prod.yml`）：部署前备份生产数据库到 `/root/blog-db-backup-20261222-174548.sql.gz`；`git pull --ff-only` 到 `949bcb2`；重建 `backend` / `frontend` 镜像；执行 `alembic upgrade head`（`d4e7a1c9b2f6` → `b1c2d3e4f5a6`，含移除友链表、pg_trgm 搜索索引、软删除、订阅、快照、版本、SEO/重定向、referrer、安全会话/审计、默认主题 HarmonyHues）；`up -d --wait` 后四个服务正常。
+- 线上冒烟：`/api/v1/health` 返回 ok；首页 200、`www` 301；`/api/v1/public/site` 主题为 `harmony`；`/admin/ai` 未登录 307；`/atom.xml` 200；`/api/v1/public/og/site.png` 200；`POST /api/v1/ai/providers/test` 未登录 401；首页安全头（HSTS/nosniff/X-Frame-Options/Referrer-Policy/Permissions-Policy）存在；backend 日志无报错。
+- 线上 AI 供应商/模型配置尚未在后台重新填写（本地开发库的临时验证配置与线上无关）。
+
 ## 默认主题改为 HarmonyHues 浅色（2026-12-22）
 
 - 默认公开主题改为 `harmony`（HarmonyHues），默认浅色模式：后端 `AppearanceSettings.theme` 默认值、`seed_demo.py`、前端 `themes/catalog.ts` 与 `themes/registry.ts` 的 `DEFAULT_THEME_ID` 均已更新。
