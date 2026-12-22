@@ -3774,37 +3774,64 @@ html[data-theme-pref="system"] .theme-harmony .theme-toggle__system {
 }
 
 .theme-harmony .album-gallery {
-  columns: 3;
-  column-gap: 12px;
+  --album-gap: 12px;
+  --album-item-gap: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--album-gap);
 }
 
-@media (max-width: 768px) {
-  .theme-harmony .album-gallery {
-    columns: 2;
-    column-gap: 10px;
-  }
+.theme-harmony .album-gallery--pending {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--album-gap);
+  align-items: start;
 }
 
-@media (max-width: 640px) {
-  .theme-harmony .album-gallery {
-    columns: 2;
-    column-gap: 8px;
-  }
+.theme-harmony .album-gallery__column {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: var(--album-item-gap);
 }
 
-.theme-harmony .album-photo {
-  break-inside: avoid;
-  margin: 0 0 12px;
-  overflow: hidden;
+.theme-harmony .album-gallery__spacer {
+  width: 100%;
+  flex: none;
+}
+
+.theme-harmony .album-gallery__skeleton {
+  width: 100%;
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface);
 }
 
-@media (max-width: 640px) {
-  .theme-harmony .album-photo {
-    margin-bottom: 8px;
+@media (max-width: 768px) {
+  .theme-harmony .album-gallery {
+    --album-gap: 10px;
+    --album-item-gap: 10px;
   }
+
+  .theme-harmony .album-gallery--pending {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .theme-harmony .album-gallery {
+    --album-gap: 8px;
+    --album-item-gap: 8px;
+  }
+}
+
+.theme-harmony .album-photo {
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .theme-harmony .album-photo__btn {

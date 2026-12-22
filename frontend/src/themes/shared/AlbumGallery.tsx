@@ -2,11 +2,19 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { components } from "@/lib/api/schema";
 import { ALBUM_PHOTOS_PAGE_SIZE } from "@/lib/albums";
 
+import {
+  buildMasonryLayout,
+  columnCountForViewport,
+  computeGalleryWindow,
+  totalColumnHeight,
+  type GalleryWindowState,
+  type PlacedPhoto,
+} from "./album-masonry";
 import { useLightboxA11y } from "./use-lightbox-a11y";
 
 type AlbumPhotoPublic = components["schemas"]["AlbumPhotoPublic"];
@@ -14,6 +22,14 @@ type AlbumPhotoListResponse = components["schemas"]["AlbumPhotoListResponse"];
 
 const ZOOM_SCALE = 2;
 const DRAG_THRESHOLD = 3;
+const OBJECT_EMPTY_RANGE = { start: 0, end: -1 };
+
+interface LayoutInfo {
+  width: number;
+  columns: number;
+  gap: number;
+  itemGap: number;
+}
 
 function ChevronIcon({ direction }: { direction: "left" | "right" }) {
   return (
@@ -64,6 +80,63 @@ interface ZoomState {
   ty: number;
 }
 
+function sumHeights(items: PlacedPhoto[]): number {
+  let total = 0;
+  for (const item of items) total += item.height;
+  return total;
+}
+
+function windowStatesEqual(
+  current: GalleryWindowState | null,
+  next: GalleryWindowState
+): boolean {
+  if (!current) return false;
+  if (current.ranges.length !== next.ranges.length) {
+    return false;
+  }
+  return current.ranges.every(
+    (range, index) =>
+      range.start === next.ranges[index].start &&
+      range.end === next.ranges[index].end
+  );
+}
+
+function AlbumPhotoTile({
+  placed,
+  inViewport,
+  onOpen,
+}: {
+  placed: PlacedPhoto;
+  inViewport: boolean;
+  onOpen: (index: number) => void;
+}) {
+  const { photo, index } = placed;
+  return (
+    <figure className="album-photo">
+      <button
+        type="button"
+        className="album-photo__btn"
+        onClick={() => onOpen(index)}
+        aria-label={
+          photo.caption ? `查看照片：${photo.caption}` : `查看第 ${index + 1} 张照片`
+        }
+      >
+        <img
+          src={photo.thumbnail_url ?? photo.url}
+          alt={photo.caption ?? ""}
+          width={photo.width ?? undefined}
+          height={photo.height ?? undefined}
+          loading={inViewport ? "eager" : "lazy"}
+          decoding="async"
+        />
+      </button>
+      {photo.caption ? (
+        <figcaption className="album-photo__caption">{photo.caption}</figcaption>
+      ) : null}
+    </figure>
+  );
+}
+
 export function AlbumGallery({
   photos,
   title,
@@ -82,9 +155,12 @@ export function AlbumGallery({
   );
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [layoutInfo, setLayoutInfo] = useState<LayoutInfo | null>(null);
+  const [windowState, setWindowState] = useState<GalleryWindowState | null>(null);
   const [index, setIndex] = useState<number | null>(null);
   const [zoom, setZoom] = useState<ZoomState | null>(null);
   const [dragging, setDragging] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -182,6 +258,98 @@ export function AlbumGallery({
     setIndex(index + 1);
   }, [index, loadMore, resetZoom]);
 
+  const openPhoto = useCallback(
+    (photoIndex: number) => {
+      resetZoom();
+      setIndex(photoIndex);
+    },
+    [resetZoom]
+  );
+
+  useEffect(() => {
+    const element = containerRef.current;
+    if (!element) return;
+    const measure = () => {
+      const width = element.getBoundingClientRect().width;
+      if (width <= 0) return;
+      const style = window.getComputedStyle(element);
+      const gapValue = parseFloat(style.getPropertyValue("--album-gap"));
+      const itemGapValue = parseFloat(style.getPropertyValue("--album-item-gap"));
+      const fallbackGap = parseFloat(style.columnGap) || 12;
+      const gap = Number.isFinite(gapValue) ? gapValue : fallbackGap;
+      const itemGap = Number.isFinite(itemGapValue) ? itemGapValue : gap;
+      const columns = columnCountForViewport(window.innerWidth);
+      setLayoutInfo((current) => {
+        if (
+          current &&
+          current.width === width &&
+          current.columns === columns &&
+          current.gap === gap &&
+          current.itemGap === itemGap
+        ) {
+          return current;
+        }
+        return { width, columns, gap, itemGap };
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    window.addEventListener("resize", measure);
+    const frame = window.requestAnimationFrame(measure);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+
+  const masonry = useMemo(() => {
+    if (!layoutInfo) return null;
+    const columnWidth =
+      (layoutInfo.width - layoutInfo.gap * (layoutInfo.columns - 1)) /
+      layoutInfo.columns;
+    return buildMasonryLayout(
+      items,
+      layoutInfo.columns,
+      columnWidth,
+      layoutInfo.itemGap
+    );
+  }, [items, layoutInfo]);
+
+  const ready = Boolean(
+    masonry &&
+      windowState &&
+      windowState.ranges.length === masonry.columns.length
+  );
+  const visibleColumns = ready ? masonry?.columns : null;
+  const activeWindow = ready ? windowState : null;
+
+  useEffect(() => {
+    if (!masonry || !layoutInfo) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const element = containerRef.current;
+      if (!element) return;
+      const rect = element.getBoundingClientRect();
+      const next = computeGalleryWindow(masonry, rect.top, window.innerHeight);
+      setWindowState((current) =>
+        windowStatesEqual(current, next) ? current : next
+      );
+    };
+    const schedule = () => {
+      if (frame === 0) frame = window.requestAnimationFrame(update);
+    };
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    schedule();
+    return () => {
+      if (frame !== 0) window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [masonry, layoutInfo]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -201,7 +369,7 @@ export function AlbumGallery({
   }, [open, resetZoom, stepNext, stepPrev]);
 
   useEffect(() => {
-    if (!hasMore || loadError) return;
+    if (!ready || !hasMore || loadError) return;
     const node = sentinelRef.current;
     if (!node) return;
     const observer = new IntersectionObserver(
@@ -214,7 +382,7 @@ export function AlbumGallery({
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [hasMore, loadError, loadMore, items.length]);
+  }, [ready, hasMore, loadError, loadMore, items.length]);
 
   useEffect(() => {
     if (!open || index === null || !hasMore || loadError) return;
@@ -324,41 +492,97 @@ export function AlbumGallery({
     }
   }
 
+  function renderColumn(columnItems: PlacedPhoto[], columnIndex: number) {
+    if (!activeWindow || !layoutInfo) return null;
+    const range = activeWindow.ranges[columnIndex] ?? OBJECT_EMPTY_RANGE;
+    const itemGap = layoutInfo.itemGap;
+    if (range.end < range.start || columnItems.length === 0) {
+      return (
+        <div key={columnIndex} className="album-gallery__column">
+          <div
+            className="album-gallery__spacer"
+            style={{ height: totalColumnHeight(columnItems) }}
+            aria-hidden="true"
+          />
+        </div>
+      );
+    }
+    const start = Math.max(0, range.start);
+    const end = Math.min(columnItems.length - 1, range.end);
+    const topHidden = columnItems.slice(0, start);
+    const bottomHidden = columnItems.slice(end + 1);
+    const topSpacerHeight =
+      topHidden.length > 0
+        ? sumHeights(topHidden) + Math.max(0, topHidden.length - 1) * itemGap
+        : 0;
+    const bottomSpacerHeight =
+      bottomHidden.length > 0
+        ? sumHeights(bottomHidden) +
+          Math.max(0, bottomHidden.length - 1) * itemGap
+        : 0;
+    return (
+      <div key={columnIndex} className="album-gallery__column">
+        {topSpacerHeight > 0 ? (
+          <div
+            className="album-gallery__spacer"
+            style={{ height: topSpacerHeight }}
+            aria-hidden="true"
+          />
+        ) : null}
+        {columnItems.slice(start, end + 1).map((placed) => {
+          const inViewport =
+            placed.top + placed.height > activeWindow.viewTop &&
+            placed.top < activeWindow.viewBottom;
+          return (
+            <AlbumPhotoTile
+              key={placed.photo.id}
+              placed={placed}
+              inViewport={inViewport}
+              onOpen={openPhoto}
+            />
+          );
+        })}
+        {bottomSpacerHeight > 0 ? (
+          <div
+            className="album-gallery__spacer"
+            style={{ height: bottomSpacerHeight }}
+            aria-hidden="true"
+          />
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <>
-      <div className="album-gallery">
-        {items.map((photo, photoIndex) => (
-          <figure key={photo.id} className="album-photo">
-            <button
-              type="button"
-              className="album-photo__btn"
-              onClick={() => {
-                resetZoom();
-                setIndex(photoIndex);
-              }}
-              aria-label={
-                photo.caption
-                  ? `查看照片：${photo.caption}`
-                  : `查看第 ${photoIndex + 1} 张照片`
-              }
-            >
-              <img
-                src={photo.thumbnail_url ?? photo.url}
-                alt={photo.caption ?? ""}
-                width={photo.width ?? undefined}
-                height={photo.height ?? undefined}
-                loading="lazy"
-                decoding="async"
+      <div
+        ref={containerRef}
+        className={
+          ready && visibleColumns
+            ? "album-gallery"
+            : "album-gallery album-gallery--pending"
+        }
+      >
+        {ready && visibleColumns
+          ? visibleColumns.map((columnItems, columnIndex) =>
+              renderColumn(columnItems, columnIndex)
+            )
+          : items.slice(0, 8).map((photo) => (
+              <div
+                key={`skeleton-${photo.id}`}
+                className="album-gallery__skeleton"
+                style={{
+                  aspectRatio:
+                    photo.width && photo.height
+                      ? `${photo.width} / ${photo.height}`
+                      : "4 / 3",
+                }}
+                aria-hidden="true"
               />
-            </button>
-            {photo.caption ? (
-              <figcaption className="album-photo__caption">{photo.caption}</figcaption>
-            ) : null}
-          </figure>
-        ))}
+            ))}
       </div>
 
-      {hasMore && !loadError ? (
+      {ready && hasMore && !loadError ? (
         <div ref={sentinelRef} className="album-gallery__sentinel" aria-hidden="true" />
       ) : null}
       {loadingMore ? (

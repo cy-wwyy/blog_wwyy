@@ -4208,26 +4208,64 @@ html[data-mode="light"] .theme-flavor .search-modal {
 
 /* 相册照片墙 */
 .theme-flavor .album-gallery {
-  columns: 3;
-  column-gap: 16px;
+  --album-gap: 16px;
+  --album-item-gap: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--album-gap);
+}
+
+.theme-flavor .album-gallery--pending {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--album-gap);
+  align-items: start;
+}
+
+.theme-flavor .album-gallery__column {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: var(--album-item-gap);
+}
+
+.theme-flavor .album-gallery__spacer {
+  width: 100%;
+  flex: none;
+}
+
+.theme-flavor .album-gallery__skeleton {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
 }
 
 @media (max-width: 768px) {
   .theme-flavor .album-gallery {
-    columns: 2;
-    column-gap: 12px;
+    --album-gap: 12px;
+    --album-item-gap: 12px;
+  }
+
+  .theme-flavor .album-gallery--pending {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 640px) {
   .theme-flavor .album-gallery {
-    column-gap: 10px;
+    --album-gap: 10px;
+    --album-item-gap: 10px;
+  }
+
+  .theme-flavor .album-gallery__skeleton {
+    border-radius: var(--r-md);
   }
 }
 
 .theme-flavor .album-photo {
-  break-inside: avoid;
-  margin: 0 0 16px;
+  margin: 0;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
@@ -4236,7 +4274,6 @@ html[data-mode="light"] .theme-flavor .search-modal {
 
 @media (max-width: 640px) {
   .theme-flavor .album-photo {
-    margin-bottom: 10px;
     border-radius: var(--r-md);
   }
 }

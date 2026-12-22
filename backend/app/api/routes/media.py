@@ -205,19 +205,19 @@ async def upload_media(
     if len(data) > settings.MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="图片不能超过 10MB")
     try:
-        ext, mime_type, width, height = inspect_image(data)
+        ext, _mime_type, _width, _height = inspect_image(data)
+        saved = save_media_file(data)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    storage_key = save_media_file(data, ext)
     original_name = Path(file.filename or f"image.{ext}").name[:255]
     media = Media(
         uploader_id=current_user.id,
         original_name=original_name,
-        storage_key=storage_key,
-        mime_type=mime_type,
-        size_bytes=len(data),
-        width=width,
-        height=height,
+        storage_key=saved.storage_key,
+        mime_type=saved.mime_type,
+        size_bytes=saved.size_bytes,
+        width=saved.width,
+        height=saved.height,
     )
     session.add(media)
     session.commit()

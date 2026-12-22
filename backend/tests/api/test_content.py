@@ -509,7 +509,8 @@ def test_media_upload_serve_and_delete(client: TestClient, db_session: Session) 
     assert uploaded.status_code == 201, uploaded.text
     media = uploaded.json()
     assert media["width"] == 4 and media["height"] == 3
-    assert media["mime_type"] == "image/png"
+    assert media["mime_type"] == "image/webp"
+    assert media["url"].endswith(".webp")
     assert media["url"] == f"/api/v1/media/files/{media['url'].rsplit('/', 1)[-1]}"
     assert (
         media["thumbnail_url"]
@@ -519,7 +520,9 @@ def test_media_upload_serve_and_delete(client: TestClient, db_session: Session) 
     client.cookies.clear()
     served = client.get(media["url"])
     assert served.status_code == 200
-    assert served.content == png_bytes
+    assert served.headers["content-type"] == "image/webp"
+    assert served.content.startswith(b"RIFF") and b"WEBP" in served.content[:16]
+    assert served.content != png_bytes
     thumbnail = client.get(media["thumbnail_url"])
     assert thumbnail.status_code == 200
     assert thumbnail.headers["content-type"] == "image/webp"

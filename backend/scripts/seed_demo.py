@@ -20,7 +20,7 @@ from sqlalchemy import delete
 from sqlmodel import Session, select
 
 from app.core.db import engine
-from app.core.media import inspect_image, media_url, save_media_file
+from app.core.media import media_url, save_media_file
 from app.core.security import hash_password
 from app.models import (
     Category,
@@ -57,16 +57,15 @@ def _dt(value: str) -> datetime:
 def _media_from_bytes(
     session: Session, uploader_id, data: bytes, filename: str
 ) -> Media:
-    ext, mime_type, width, height = inspect_image(data)
-    storage_key = save_media_file(data, ext)
+    saved = save_media_file(data)
     media = Media(
         uploader_id=uploader_id,
         original_name=filename,
-        storage_key=storage_key,
-        mime_type=mime_type,
-        size_bytes=len(data),
-        width=width,
-        height=height,
+        storage_key=saved.storage_key,
+        mime_type=saved.mime_type,
+        size_bytes=saved.size_bytes,
+        width=saved.width,
+        height=saved.height,
     )
     session.add(media)
     session.commit()
