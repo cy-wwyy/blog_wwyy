@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 
+import { Providers } from "@/app/providers";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getCurrentUser } from "@/lib/auth-server";
@@ -13,9 +14,11 @@ export const metadata = {
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={<AdminShellFallback />}>
-      <AuthenticatedAdmin>{children}</AuthenticatedAdmin>
-    </Suspense>
+    <Providers>
+      <Suspense fallback={<AdminShellFallback />}>
+        <AuthenticatedAdmin>{children}</AuthenticatedAdmin>
+      </Suspense>
+    </Providers>
   );
 }
 

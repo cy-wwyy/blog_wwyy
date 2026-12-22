@@ -4235,12 +4235,6 @@ html[data-mode="light"] .theme-flavor .search-modal {
   flex: none;
 }
 
-.theme-flavor .album-gallery__skeleton {
-  width: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-}
 
 @media (max-width: 768px) {
   .theme-flavor .album-gallery {
@@ -4259,9 +4253,6 @@ html[data-mode="light"] .theme-flavor .search-modal {
     --album-item-gap: 10px;
   }
 
-  .theme-flavor .album-gallery__skeleton {
-    border-radius: var(--r-md);
-  }
 }
 
 .theme-flavor .album-photo {

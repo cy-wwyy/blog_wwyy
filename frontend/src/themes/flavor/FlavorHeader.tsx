@@ -2,14 +2,20 @@
 
 /* eslint-disable @next/next/no-img-element */
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import type { SiteConfigPublic } from "@/lib/public-api";
 
-import { SearchOverlay } from "../shared/SearchOverlay";
 import { ThemeToggle } from "../shared/ThemeToggle";
+
+const SearchOverlay = dynamic(
+  () =>
+    import("../shared/SearchOverlay").then((module) => module.SearchOverlay),
+  { ssr: false }
+);
 
 type SubKey = "blog" | "about";
 
@@ -616,7 +622,9 @@ export function FlavorHeader({
         </div>
       </div>
 
-      <SearchOverlay key={searchOpen ? "open" : "closed"} open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {searchOpen ? (
+        <SearchOverlay open onClose={() => setSearchOpen(false)} />
+      ) : null}
     </>
   );
 }

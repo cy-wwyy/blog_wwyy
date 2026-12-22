@@ -23,6 +23,8 @@ type AlbumPhotoListResponse = components["schemas"]["AlbumPhotoListResponse"];
 const ZOOM_SCALE = 2;
 const DRAG_THRESHOLD = 3;
 const OBJECT_EMPTY_RANGE = { start: 0, end: -1 };
+const SSR_FALLBACK_COUNT = 12;
+const SSR_EAGER_COUNT = 4;
 
 interface LayoutInfo {
   width: number;
@@ -102,15 +104,16 @@ function windowStatesEqual(
 }
 
 function AlbumPhotoTile({
-  placed,
+  photo,
+  index,
   inViewport,
   onOpen,
 }: {
-  placed: PlacedPhoto;
+  photo: AlbumPhotoPublic;
+  index: number;
   inViewport: boolean;
   onOpen: (index: number) => void;
 }) {
-  const { photo, index } = placed;
   return (
     <figure className="album-photo">
       <button
@@ -127,6 +130,7 @@ function AlbumPhotoTile({
           width={photo.width ?? undefined}
           height={photo.height ?? undefined}
           loading={inViewport ? "eager" : "lazy"}
+          fetchPriority={inViewport ? "high" : "auto"}
           decoding="async"
         />
       </button>
@@ -536,7 +540,8 @@ export function AlbumGallery({
           return (
             <AlbumPhotoTile
               key={placed.photo.id}
-              placed={placed}
+              photo={placed.photo}
+              index={placed.index}
               inViewport={inViewport}
               onOpen={openPhoto}
             />
@@ -567,17 +572,13 @@ export function AlbumGallery({
           ? visibleColumns.map((columnItems, columnIndex) =>
               renderColumn(columnItems, columnIndex)
             )
-          : items.slice(0, 8).map((photo) => (
-              <div
-                key={`skeleton-${photo.id}`}
-                className="album-gallery__skeleton"
-                style={{
-                  aspectRatio:
-                    photo.width && photo.height
-                      ? `${photo.width} / ${photo.height}`
-                      : "4 / 3",
-                }}
-                aria-hidden="true"
+          : items.slice(0, SSR_FALLBACK_COUNT).map((photo, photoIndex) => (
+              <AlbumPhotoTile
+                key={photo.id}
+                photo={photo}
+                index={photoIndex}
+                inViewport={photoIndex < SSR_EAGER_COUNT}
+                onOpen={openPhoto}
               />
             ))}
       </div>

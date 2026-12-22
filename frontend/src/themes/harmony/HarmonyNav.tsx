@@ -16,14 +16,20 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import type { CategoryWithCount, SiteConfigPublic } from "@/lib/public-api";
 
-import { SearchOverlay } from "../shared/SearchOverlay";
 import { ThemeToggle } from "../shared/ThemeToggle";
+
+const SearchOverlay = dynamic(
+  () =>
+    import("../shared/SearchOverlay").then((module) => module.SearchOverlay),
+  { ssr: false }
+);
 
 type SubKey = "about" | "categories";
 
@@ -424,11 +430,9 @@ export function HarmonyNav({
         />
       ) : null}
 
-      <SearchOverlay
-        key={searchOpen ? "open" : "closed"}
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-      />
+      {searchOpen ? (
+        <SearchOverlay open onClose={() => setSearchOpen(false)} />
+      ) : null}
     </>
   );
 }

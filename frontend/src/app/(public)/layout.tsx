@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 
-import { ClawdCrab } from "@/components/public/clawd-crab";
+import { DeferredClawdCrab } from "@/components/public/deferred-clawd-crab";
 import { getOptionalCurrentUser } from "@/lib/auth-server";
 import { getCategories, getRandomPost, getSiteConfig, getTags } from "@/lib/public-api";
 import { resolveTheme } from "@/themes/registry";
@@ -124,7 +124,7 @@ async function PublicChrome({ children }: { children: ReactNode }) {
       >
         {children}
       </Shell>
-      <ClawdCrab sign="微云" />
+      <DeferredClawdCrab sign="微云" />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
