@@ -18,7 +18,9 @@
 - 上传压缩：`app/core/media.py` 把上传图片统一转成 WebP（最长边 2560、质量 80；非动态图按 EXIF 转正后剥离元数据，动态 GIF/WebP 转动态 WebP），保存为 `<hex>.webp` 并生成 640 缩略图；`save_media_file` 改为返回 `SavedMedia`（storage_key/宽高/大小/mime），上传接口与 `seed_demo.py` 已适配。`inspect_image` 仍负责上传前格式校验。
 - 既有媒体转换：新增 `backend/scripts/convert_media_to_webp.py`（默认 dry-run，`--apply` 执行）：逐个把原图转为 WebP、storage_key 改名为 `.webp`、更新 `media` 行宽高/大小/mime、重建缩略图、删除旧文件，并重写 `Post.content` / `Page.content` / `Memo.content` / `FriendLink.avatar_url` / `SiteSetting.value` 里的旧文件名引用。2026-12-22 已在线上服务器执行：189 张全部转换成功，534.6 MB → 132.8 MB，uploads 卷根目录 189 个 `.webp` + 189 张缩略图，`media` 表全部 `image/webp`，旧引用残留 0（按要求未备份原图）。
 - 测试更新：`test_content.py` 上传断言改为 WebP 输出（mime/url/响应头与内容头），未运行。
-- 性能排查（2026-12-22，Playwright 移动端 390×844 对线上实测）：服务器本机响应很快（HTML TTFB ~0.4s，JS/缩略图 ~0.2s，缩略图中位 46KB、189 张共 9.3MB）；但本机到服务器链路很差且抖动（TLS 0.5–2.8s、下载约 8–40KB/s）。首版窗口化 SSR 只输出骨架，首图必须等 15 个 JS chunk（约 237KB 压缩后）加载水合——实测 20s 内仍无图片，`loadEvent` 约 20.5s，图片约 20s 后才开始挂载。修复（待部署）：SSR 预渲染前 12 张真实图片（前 4 张 `loading=eager` + `fetchPriority=high`）作为测量前 fallback，水合后再切换窗口化 masonry；`Providers`（TanStack Query/Toaster/Tooltip）从根布局移到 `/admin` 布局和 `/login`；`ClawdCrab` 延迟 1.2s 动态加载；`SearchOverlay` 只在打开时动态加载。
+- 性能排查（2026-12-22，Playwright 移动端 390×844 对线上实测）：服务器本机响应很快（HTML TTFB ~0.4s，JS/缩略图 ~0.2s，缩略图中位 46KB、189 张共 9.3MB）；但本机到服务器链路很差且抖动（TLS 0.5–2.8s、下载约 8–40KB/s）。首版窗口化 SSR 只输出骨架，首图必须等 15 个 JS chunk（约 237KB 压缩后）加载水合——实测 20s 内仍无图片，`loadEvent` 约 20.5s，图片约 20s 后才开始挂载。
+- 性能修复（已部署 `8e59ce4`/`4ba56ae`/`882f9a0`）：SSR 预渲染前 12 个照片位（前 6 张为真实 `<img>`、`loading=eager` + `fetchPriority=high`，其余 6 个为占位块不再抢带宽），HTML 一到浏览器就开始下载可见图片；水合后再切换窗口化 masonry。`Providers`（TanStack Query/Toaster/Tooltip）从根布局移到 `/admin` 布局和 `/login`；`ClawdCrab` 延迟 1.2s 动态加载；`SearchOverlay` 只在打开时动态加载；公共页 JS chunk 从 15 个降到 10 个（含 CSS 压缩后约 268KB）。
+- 复测（2026-12-22，部署后 Playwright 移动端）：首图元素 3.7s 进入 DOM、首图 4.4s 加载完成（修复前 20s 内无图），水合完成 22.9s（仍受本机到服务器极慢链路影响）；水合后窗口 18 张（两列各 9，可见+上下缓冲），滚动后窗口变为 15 张；全程 24 个缩略图请求、0 个原图、无控制台/页面错误。桌面 1440 同样无报错（三列 7/6/7）。
 
 ## 足迹板块（2026-12-20 新增）
 
