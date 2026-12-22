@@ -8,6 +8,7 @@ import {
   CheckIcon,
   ImagePlusIcon,
   ImagesIcon,
+  ListChecksIcon,
   PencilIcon,
   PlusIcon,
   Trash2Icon,
@@ -48,6 +49,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { toast } from "@/components/ui/toast";
 import {
   useAddAlbumPhotos,
@@ -425,11 +427,16 @@ function AlbumPhotoPickerDialog({
 }) {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [filter, setFilter] = useState<"all" | "unused">("all");
   const [uploading, setUploading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const mediaQuery = useAdminMedia(page, 24);
+  const mediaQuery = useAdminMedia(page, 24, { unused: filter === "unused" });
   const uploadMedia = useUploadMedia();
   const items = mediaQuery.data?.items ?? [];
+  const selectableItems = items.filter((media) => !existingMediaIds.has(media.id));
+  const allSelected =
+    selectableItems.length > 0 &&
+    selectableItems.every((media) => selected.has(media.id));
 
   function toggle(media: MediaItem) {
     if (existingMediaIds.has(media.id)) return;
@@ -437,6 +444,18 @@ function AlbumPhotoPickerDialog({
       const next = new Set(current);
       if (next.has(media.id)) next.delete(media.id);
       else next.add(media.id);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (allSelected) {
+        for (const media of selectableItems) next.delete(media.id);
+      } else {
+        for (const media of selectableItems) next.add(media.id);
+      }
       return next;
     });
   }
@@ -480,34 +499,64 @@ function AlbumPhotoPickerDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex items-center justify-between gap-2">
-          <input
-            ref={inputRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            multiple
-            className="hidden"
-            onChange={(event) => void handleUpload(event.target.files)}
-          />
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={uploading}
-            onClick={() => inputRef.current?.click()}
-          >
-            {uploading ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <UploadIcon data-icon="inline-start" />
-            )}
-            上传新图片
-          </Button>
-          {mediaQuery.data ? (
-            <span className="text-xs text-muted-foreground">
-              共 {mediaQuery.data.total} 张图片
-            </span>
-          ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={inputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              multiple
+              className="hidden"
+              onChange={(event) => void handleUpload(event.target.files)}
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={uploading}
+              onClick={() => inputRef.current?.click()}
+            >
+              {uploading ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <UploadIcon data-icon="inline-start" />
+              )}
+              上传新图片
+            </Button>
+            <ToggleGroup
+              variant="outline"
+              size="sm"
+              spacing={0}
+              value={[filter]}
+              onValueChange={(value) => {
+                const next = value[0];
+                if (next === "all" || next === "unused") {
+                  setFilter(next);
+                  setPage(1);
+                }
+              }}
+            >
+              <ToggleGroupItem value="unused">未引用</ToggleGroupItem>
+              <ToggleGroupItem value="all">全部</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={selectableItems.length === 0}
+              onClick={toggleSelectAll}
+            >
+              <ListChecksIcon data-icon="inline-start" />
+              {allSelected ? "取消全选" : "全选"}
+            </Button>
+            {mediaQuery.data ? (
+              <span className="text-xs text-muted-foreground">
+                共 {mediaQuery.data.total} 张图片
+              </span>
+            ) : null}
+          </div>
         </div>
 
         {mediaQuery.isPending ? (
@@ -526,8 +575,14 @@ function AlbumPhotoPickerDialog({
               <EmptyMedia variant="icon">
                 <ImagesIcon />
               </EmptyMedia>
-              <EmptyTitle>媒体库还是空的</EmptyTitle>
-              <EmptyDescription>点击上方按钮上传第一张图片。</EmptyDescription>
+              <EmptyTitle>
+                {filter === "unused" ? "没有未引用的图片" : "媒体库还是空的"}
+              </EmptyTitle>
+              <EmptyDescription>
+                {filter === "unused"
+                  ? "媒体库里的图片都已被使用，切换到「全部」查看或上传新图片。"
+                  : "点击上方按钮上传第一张图片。"}
+              </EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
