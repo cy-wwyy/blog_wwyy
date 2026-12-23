@@ -294,7 +294,7 @@ def test_copilot_complete_fallback_and_errors(
 
     monkeypatch.setattr(ai_provider, "_post_json", fake_auth)
     failed = client.post(
-        "/api/v1/ai/copilot/complete", json={"prefix": "测试"}
+        "/api/v1/ai/copilot/complete", json={"prefix": "另一个测试"}
     )
     assert failed.status_code == 502
     assert "认证失败" in failed.json()["detail"]
@@ -342,3 +342,71 @@ def test_copilot_complete_requires_enabled_model(
     )
     assert empty.status_code == 200
     assert empty.json()["suggestion"] == ""
+
+
+def test_copilot_cache_rate_limit_and_error_cooldown(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.api.routes import admin_ai
+    from app.core import ai_provider
+    from app.core.ai_copilot import CopilotGuard
+
+    _setup_admin(client, db_session)
+    _configure_copilot(client)
+    calls = 0
+
+    def fake_post(url: str, api_key: str, proxy_url: str, payload: dict):
+        nonlocal calls
+        calls += 1
+        return {"choices": [{"message": {"content": "缓存续写"}}]}
+
+    monkeypatch.setattr(ai_provider, "_post_json", fake_post)
+    monkeypatch.setattr(
+        admin_ai,
+        "copilot_guard",
+        CopilotGuard(max_requests_per_minute=1, error_cooldown_seconds=60),
+    )
+
+    # The same context is served from cache and does not consume upstream quota.
+    first = client.post(
+        "/api/v1/ai/copilot/complete", json={"prefix": "相同上下文"}
+    )
+    second = client.post(
+        "/api/v1/ai/copilot/complete", json={"prefix": "相同上下文"}
+    )
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert second.json()["suggestion"] == "缓存续写"
+    assert calls == 1
+
+    limited = client.post(
+        "/api/v1/ai/copilot/complete", json={"prefix": "不同上下文"}
+    )
+    assert limited.status_code == 429
+    assert limited.headers.get("retry-after")
+    assert "频繁" in limited.json()["detail"]
+    assert calls == 1
+
+    # Upstream failures put the user in a short cooldown.
+    monkeypatch.setattr(
+        admin_ai,
+        "copilot_guard",
+        CopilotGuard(max_requests_per_minute=10, error_cooldown_seconds=60),
+    )
+
+    def failing_post(url: str, api_key: str, proxy_url: str, payload: dict):
+        raise ai_provider.AIProviderProbeError(
+            "认证失败（HTTP 401），请检查 API Key", http_status=401
+        )
+
+    monkeypatch.setattr(ai_provider, "_post_json", failing_post)
+    failed = client.post(
+        "/api/v1/ai/copilot/complete", json={"prefix": "触发失败"}
+    )
+    assert failed.status_code == 502
+    cooling = client.post(
+        "/api/v1/ai/copilot/complete", json={"prefix": "另一段上下文"}
+    )
+    assert cooling.status_code == 429
+    assert cooling.headers.get("retry-after")
+    assert "频繁" in cooling.json()["detail"]

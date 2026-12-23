@@ -6,11 +6,13 @@ from fastapi import APIRouter, HTTPException
 
 from app import crud
 from app.api.deps import CurrentUser, SessionDep
+from app.core.ai_copilot import CopilotGuard, build_copilot_cache_key
 from app.core.ai_provider import (
     AIProviderProbeError,
     complete_copilot,
     discover_provider_models,
 )
+from app.core.config import settings
 from app.models import (
     AIDiscoveredModel,
     AIModelDiscoveryResponse,
@@ -21,6 +23,10 @@ from app.models import (
 )
 
 router = APIRouter(prefix="/ai", tags=["admin-ai"])
+copilot_guard = CopilotGuard(
+    max_requests_per_minute=settings.COPILOT_RATE_LIMIT_PER_MINUTE,
+    error_cooldown_seconds=settings.COPILOT_ERROR_COOLDOWN_SECONDS,
+)
 
 
 @router.post("/providers/test")
@@ -85,6 +91,26 @@ def copilot_complete(
         raise HTTPException(status_code=400, detail="模型所属的供应商不存在")
     if not provider.enabled:
         raise HTTPException(status_code=400, detail="模型所属的供应商已停用")
+    if not payload.prefix.strip() and not payload.suffix.strip():
+        return CopilotCompleteResponse(suggestion="")
+    cache_key = build_copilot_cache_key(
+        user_id=_current_user.id,
+        model_config_id=model.id,
+        provider_id=provider.id,
+        upstream_model_id=model.model_id,
+        prefix=payload.prefix[-4000:],
+        suffix=payload.suffix[:1000],
+    )
+    cached = copilot_guard.cache_get(cache_key)
+    if cached is not None:
+        return CopilotCompleteResponse(suggestion=cached)
+    retry_after = copilot_guard.acquire(_current_user.id)
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail=f"AI 续写请求过于频繁，请 {retry_after} 秒后再试",
+            headers={"Retry-After": str(retry_after)},
+        )
     try:
         suggestion = complete_copilot(
             provider,
@@ -94,5 +120,8 @@ def copilot_complete(
             proxy_url=ai.proxy_url,
         )
     except AIProviderProbeError as exc:
+        copilot_guard.record_failure(_current_user.id)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    copilot_guard.record_success(_current_user.id)
+    copilot_guard.cache_set(cache_key, suggestion)
     return CopilotCompleteResponse(suggestion=suggestion)

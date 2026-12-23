@@ -34,7 +34,7 @@ class CopilotGhostWidget extends WidgetType {
     wrap.textContent = this.suggestion;
     const hint = document.createElement("span");
     hint.className = "cm-copilot-hint";
-    hint.textContent = " Tab 接受 · Esc 忽略";
+    hint.textContent = " Tab 接受 · Esc 忽略 · Alt+\\ 触发";
     wrap.appendChild(hint);
     return wrap;
   }
@@ -78,10 +78,27 @@ export function createCopilotCodeMirrorExtension(
     private controller: AbortController | null = null;
     private seq = 0;
 
-    constructor(private readonly view: EditorView) {}
+    private readonly handleKeyDown = (event: KeyboardEvent) => {
+      if (!event.altKey || (event.key !== "\\" && event.code !== "Backslash")) {
+        return;
+      }
+      if (!bridge.isEnabled()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.cancel();
+      if (this.view.state.field(copilotCompletionField) !== null) {
+        this.view.dispatch({ effects: setCopilotCompletion.of(null) });
+      }
+      void this.request();
+    };
+
+    constructor(private readonly view: EditorView) {
+      view.dom.addEventListener("keydown", this.handleKeyDown, true);
+    }
 
     destroy(): void {
       this.cancel();
+      this.view.dom.removeEventListener("keydown", this.handleKeyDown, true);
     }
 
     update(update: ViewUpdate): void {
@@ -109,8 +126,12 @@ export function createCopilotCodeMirrorExtension(
         this.timer = null;
       }
       this.seq += 1;
-      this.controller?.abort();
+      const active = this.controller;
       this.controller = null;
+      if (active) {
+        active.abort();
+        bridge.setLoading?.(false);
+      }
     }
 
     private schedule(): void {
@@ -136,6 +157,7 @@ export function createCopilotCodeMirrorExtension(
       const mySeq = ++this.seq;
       const controller = new AbortController();
       this.controller = controller;
+      bridge.setLoading?.(true);
       try {
         const suggestion = await bridge.request(
           prefix,
@@ -154,7 +176,10 @@ export function createCopilotCodeMirrorExtension(
         if ((error as Error).name === "AbortError") return;
         // Copilot failures stay silent so typing is never interrupted.
       } finally {
-        if (this.controller === controller) this.controller = null;
+        if (this.controller === controller) {
+          this.controller = null;
+          bridge.setLoading?.(false);
+        }
       }
     }
   }

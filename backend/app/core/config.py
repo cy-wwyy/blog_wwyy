@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     BAIDU_PUSH_TOKEN: str = ""
     LOGIN_MAX_FAILURES: int = 5
     LOGIN_WINDOW_MINUTES: int = 15
+    COPILOT_RATE_LIMIT_PER_MINUTE: int = 30
+    COPILOT_ERROR_COOLDOWN_SECONDS: float = 5.0
     SITE_BASE_URL: str = "http://localhost"
     EXTRA_ALLOWED_ORIGINS: str = ""
     LOG_LEVEL: str = "INFO"

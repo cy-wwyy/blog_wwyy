@@ -800,10 +800,12 @@ export function MarkdownEditor({
   const copilotReadyRef = useRef(false);
   const richGhostRef = useRef<RichGhostState | null>(null);
   const [richGhost, setRichGhost] = useState<RichGhostState | null>(null);
+  const [copilotLoading, setCopilotLoading] = useState(false);
   const [copilotBridge] = useState<CopilotBridge>(() => ({
     isEnabled: () => copilotReadyRef.current,
     request: (prefix, suffix, signal) =>
       requestCopilotCompletion(prefix, suffix, signal),
+    setLoading: (loading) => setCopilotLoading(loading),
   }));
   const editorPlugins = useMemo(
     () => createEditorPlugins(copilotBridge),
@@ -816,6 +818,7 @@ export function MarkdownEditor({
     const frame = window.requestAnimationFrame(() => {
       richGhostRef.current = null;
       setRichGhost(null);
+      setCopilotLoading(false);
     });
     return () => window.cancelAnimationFrame(frame);
   }, [copilotReady]);
@@ -839,8 +842,12 @@ export function MarkdownEditor({
         timer = null;
       }
       seq += 1;
-      controller?.abort();
+      const active = controller;
       controller = null;
+      if (active) {
+        active.abort();
+        setCopilotLoading(false);
+      }
       if (hideGhost) setGhost(null);
     };
 
@@ -895,6 +902,7 @@ export function MarkdownEditor({
       const mySeq = ++seq;
       const localController = new AbortController();
       controller = localController;
+      setCopilotLoading(true);
       try {
         const suggestion = await requestCopilotCompletion(
           trimmedPrefix,
@@ -910,7 +918,10 @@ export function MarkdownEditor({
           // Keep Copilot failures silent so typing is never interrupted.
         }
       } finally {
-        if (controller === localController) controller = null;
+        if (controller === localController) {
+          controller = null;
+          setCopilotLoading(false);
+        }
       }
     };
 
@@ -936,6 +947,13 @@ export function MarkdownEditor({
     const onKeyDown = (event: KeyboardEvent) => {
       if (!richTarget(event.target)) return;
       if (event.isComposing || event.keyCode === 229) return;
+      if (event.altKey && (event.key === "\\" || event.code === "Backslash")) {
+        event.preventDefault();
+        event.stopPropagation();
+        cancel(true);
+        if (copilotReadyRef.current) void request();
+        return;
+      }
       if (event.key === "Tab" && richGhostRef.current) {
         event.preventDefault();
         event.stopPropagation();
@@ -1078,7 +1096,22 @@ export function MarkdownEditor({
               }}
             >
               {richGhost.suggestion}
-              <span className="copilot-ghost-hint"> Tab 接受 · Esc 忽略</span>
+              <span className="copilot-ghost-hint">
+                {" Tab 接受 · Esc 忽略 · Alt+\\ 触发"}
+              </span>
+            </div>,
+            document.body
+          )
+        : null}
+      {copilotLoading && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="copilot-loading-indicator"
+              role="status"
+              aria-live="polite"
+            >
+              <span className="copilot-loading-spinner" aria-hidden="true" />
+              <span>AI 续写中…</span>
             </div>,
             document.body
           )
