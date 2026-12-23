@@ -22,11 +22,12 @@
 - 修复统计热门排行同阅读量时的排序稳定性（按 post_id 作为次序 tie-breaker）。
 - 验证：后端 ruff/ty 与 pytest 通过；前端 `tsc --noEmit`、`lint` 通过；浏览器验证侧边栏、草稿筛选、`/admin/drafts` 跳转、备份恢复页与旧导入接口 404。
 
-## Copilot 成本与体验优化（2026-12-23，未提交）
+## Copilot 成本与体验优化（2026-12-23，已提交并部署）
 
 - 后端：`core/ai_copilot.py` 新增 `CopilotGuard`（内存滑动窗口限流默认 30 次/分钟、上游失败冷却默认 5 秒、同用户同上下文 2 分钟响应缓存，LRU 64 条）；`POST /api/v1/ai/copilot/complete` 在调用上游前先查缓存，限流/冷却返回 429 + `Retry-After`，上游失败进入冷却；新增 `COPILOT_RATE_LIMIT_PER_MINUTE`、`COPILOT_ERROR_COOLDOWN_SECONDS` 环境变量（`.env.example`、`compose.yml` 已透传）。新增测试覆盖缓存命中、限流、失败冷却。
 - 前端：`lib/copilot.ts` 增加 2 分钟/24 条响应缓存与 `setLoading` bridge；富文本与源码模式增加请求中的右下角「AI 续写中…」浮动提示；新增 `Alt+\` 手动立即触发续写（富文本 keydown / CodeMirror DOM keydown，均绕过 650ms 防抖），ghost text 提示同步显示快捷键；Tab 接受后仍自动继续下一段。
 - 验证：Playwright 用延迟 500ms 的 mock 供应商验证自动触发 loading、手动 `Alt+\` 触发、源码模式手动触发、loading 消失，且恢复原有 AI 配置（先备份后 finally 还原）。
+- 部署：提交 `86ad046` 已推送到 `origin/master` 并部署到线上 `/opt/blog_wwyy`（重建 backend/frontend，无新迁移）；冒烟 `/api/v1/health` ok、首页 200、`/admin/ai` 307、容器内 `COPILOT_RATE_LIMIT_PER_MINUTE=30` / `COPILOT_ERROR_COOLDOWN_SECONDS=5`、backend 日志无报错。
 
 ## 功能批次部署记录（2026-12-23）
 
