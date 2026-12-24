@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api/client";
 import { ensureOk } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
@@ -50,6 +51,22 @@ export function useUpdateSetting() {
       queryClient.setQueryData(settingsKeys.all, data);
     },
   });
+}
+
+/** Saves a single site-settings key with consistent toast feedback. */
+export function useSettingSaver(key: string) {
+  const updateSetting = useUpdateSetting();
+  async function save(value: Record<string, unknown>, successTitle: string) {
+    try {
+      await updateSetting.mutateAsync({ key, value });
+      toast.add({ title: successTitle, type: "success" });
+      return true;
+    } catch (error) {
+      toast.add({ title: "保存失败", description: (error as Error).message, type: "error" });
+      return false;
+    }
+  }
+  return { save, pending: updateSetting.isPending };
 }
 
 export function useOverview() {

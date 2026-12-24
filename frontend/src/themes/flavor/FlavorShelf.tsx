@@ -4,7 +4,7 @@
 
 import { useMemo, useState } from "react";
 
-import type { ShelfItemPublic } from "@/lib/public-api";
+import { shelfStatusLabel } from "@/lib/labels";
 import type { ShelfPageProps } from "@/themes/types";
 
 const TABS = [
@@ -13,20 +13,6 @@ const TABS = [
   { key: "movie", label: "电影" },
   { key: "series", label: "剧集" },
 ] as const;
-
-function statusLabel(item: ShelfItemPublic): string {
-  if (item.status === "done") {
-    if (item.kind === "book") return "读过";
-    if (item.kind === "movie") return "看过";
-    return "追完";
-  }
-  if (item.status === "doing") {
-    if (item.kind === "book") return "在读";
-    return "在看";
-  }
-  if (item.kind === "book") return "想读";
-  return "想看";
-}
 
 const KIND_LABEL: Record<string, string> = {
   book: "书籍",
@@ -111,7 +97,7 @@ export function FlavorShelf({ data }: ShelfPageProps) {
                   {[
                     KIND_LABEL[item.kind],
                     item.creator,
-                    statusLabel(item),
+                    shelfStatusLabel(item),
                     item.finished_at,
                   ]
                     .filter(Boolean)

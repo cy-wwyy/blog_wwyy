@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { AdminJourneyDetailView } from "@/components/admin/footprints-view";
+import { AdminJourneyDetailView } from "@/components/admin/journey-detail-view";
 
 export const metadata: Metadata = { title: "管理行程" };
 

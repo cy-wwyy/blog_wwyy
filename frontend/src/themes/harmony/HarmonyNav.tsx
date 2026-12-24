@@ -22,6 +22,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import {
+  buildCategoryTree,
+  type CategoryTreeNode,
+} from "@/lib/categories";
 import { useTranslations } from "@/lib/i18n/client";
 import type { TranslationKey } from "@/lib/i18n/dictionaries";
 import type { CategoryWithCount, SiteConfigPublic } from "@/lib/public-api";
@@ -44,9 +48,7 @@ interface NavItem {
   sub?: SubKey;
 }
 
-interface CategoryNode extends CategoryWithCount {
-  children: CategoryNode[];
-}
+type CategoryNode = CategoryTreeNode<CategoryWithCount>;
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/", labelKey: "nav.home", icon: HomeIcon, isActive: (p) => p === "/" },
@@ -91,27 +93,6 @@ const ABOUT_LINKS: Array<{ href: string; labelKey: TranslationKey }> = [
   { href: "/guestbook", labelKey: "nav.guestbook" },
 ];
 
-function buildCategoryTree(categories: CategoryWithCount[]): CategoryNode[] {
-  const nodes = new Map<string, CategoryNode>();
-  for (const category of categories) {
-    nodes.set(category.id, { ...category, children: [] });
-  }
-  const roots: CategoryNode[] = [];
-  for (const node of nodes.values()) {
-    const parent = node.parent_id ? nodes.get(node.parent_id) : undefined;
-    if (parent) parent.children.push(node);
-    else roots.push(node);
-  }
-  const sortTree = (list: CategoryNode[]) => {
-    list.sort(
-      (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "zh-CN")
-    );
-    list.forEach((node) => sortTree(node.children));
-  };
-  sortTree(roots);
-  return roots;
-}
-
 function activeCategorySlug(pathname: string): string | null {
   const match = pathname.match(/^\/category\/([^/]+)/);
   return match ? decodeURIComponent(match[1]) : null;
@@ -139,7 +120,7 @@ export function HarmonyNav({
 }) {
   const pathname = usePathname();
   const t = useTranslations();
-  const categoryTree = buildCategoryTree(categories);
+  const categoryTree = buildCategoryTree(categories, { sort: true });
   const activeSlug = activeCategorySlug(pathname);
 
   const parentIdOfSlug = (slug: string | null): string | null => {

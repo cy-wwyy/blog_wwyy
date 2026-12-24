@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { AdminAlbumDetailView } from "@/components/admin/albums-view";
+import { AdminAlbumDetailView } from "@/components/admin/album-detail-view";
 
 export const metadata: Metadata = { title: "管理相册" };
 

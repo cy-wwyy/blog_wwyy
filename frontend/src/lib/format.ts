@@ -76,6 +76,12 @@ export function relativeTime(value: string | Date | null | undefined): string {
   return formatDate(date);
 }
 
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+}
+
 export function formatCount(value: number): string {
   if (value >= 10000) {
     return `${(value / 10000).toFixed(1).replace(/\.0$/, "")}w`;

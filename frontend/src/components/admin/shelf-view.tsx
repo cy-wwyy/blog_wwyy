@@ -5,7 +5,6 @@
 import {
   BookOpenIcon,
   HistoryIcon,
-  ImagePlusIcon,
   PencilIcon,
   PlusIcon,
   Trash2Icon,
@@ -13,7 +12,8 @@ import {
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
-import { AdminPager, MediaPickerDialog } from "@/components/admin/media-picker-dialog";
+import { CoverImagePicker } from "@/components/admin/cover-image-picker";
+import { AdminPager } from "@/components/admin/media-picker-dialog";
 import { AdminPageActions } from "@/components/admin/page-actions";
 import { RevisionHistoryDialog } from "@/components/admin/revision-history-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -80,9 +80,10 @@ export function AdminShelfView() {
   const [rating, setRating] = useState("");
   const [finishedAt, setFinishedAt] = useState("");
   const [review, setReview] = useState("");
-  const [coverId, setCoverId] = useState<string | null>(null);
-  const [coverUrl, setCoverUrl] = useState<string | null>(null);
-  const [coverPickerOpen, setCoverPickerOpen] = useState(false);
+  const [cover, setCover] = useState<{ id: string | null; url: string | null }>({
+    id: null,
+    url: null,
+  });
   const [deleting, setDeleting] = useState<ShelfAdmin | null>(null);
   const [historyTarget, setHistoryTarget] = useState<ShelfAdmin | null>(null);
 
@@ -97,8 +98,7 @@ export function AdminShelfView() {
     setRating("");
     setFinishedAt("");
     setReview("");
-    setCoverId(null);
-    setCoverUrl(null);
+    setCover({ id: null, url: null });
     setDialogOpen(true);
   }
 
@@ -111,8 +111,7 @@ export function AdminShelfView() {
     setRating(item.rating ? String(item.rating) : "");
     setFinishedAt(item.finished_at ?? "");
     setReview(item.review ?? "");
-    setCoverId(item.cover_media_id ?? null);
-    setCoverUrl(item.cover_url ?? null);
+    setCover({ id: item.cover_media_id ?? null, url: item.cover_url ?? null });
     setDialogOpen(true);
   }
 
@@ -131,7 +130,7 @@ export function AdminShelfView() {
       kind,
       title: title.trim(),
       creator: creator.trim() || null,
-      cover_media_id: coverId,
+      cover_media_id: cover.id,
       rating: parsedRating,
       status,
       review: review.trim() || null,
@@ -378,39 +377,11 @@ export function AdminShelfView() {
                   </Field>
                 </div>
               </div>
-              <Field>
-                <FieldLabel>封面图</FieldLabel>
-                {coverUrl ? (
-                  <div className="flex items-center gap-3">
-                    <img src={coverUrl} alt="封面" className="h-20 w-14 rounded object-cover" />
-                    <Button type="button" variant="outline" size="sm" onClick={() => setCoverPickerOpen(true)}>
-                      <ImagePlusIcon data-icon="inline-start" />
-                      更换
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setCoverId(null);
-                        setCoverUrl(null);
-                      }}
-                    >
-                      移除
-                    </Button>
-                  </div>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-fit"
-                    onClick={() => setCoverPickerOpen(true)}
-                  >
-                    <ImagePlusIcon data-icon="inline-start" />
-                    选择封面
-                  </Button>
-                )}
-              </Field>
+              <CoverImagePicker
+                value={cover}
+                onChange={setCover}
+                previewClassName="h-20 w-14 rounded object-cover"
+              />
               <Field>
                 <FieldLabel htmlFor="shelf-review">短评</FieldLabel>
                 <Textarea
@@ -433,17 +404,6 @@ export function AdminShelfView() {
           </form>
         </DialogContent>
       </Dialog>
-
-      <MediaPickerDialog
-        open={coverPickerOpen}
-        onOpenChange={setCoverPickerOpen}
-        title="选择封面"
-        onSelect={(media) => {
-          setCoverId(media.id);
-          setCoverUrl(media.url);
-        }}
-        selectedId={coverId}
-      />
 
       <ConfirmDialog
         open={Boolean(deleting)}

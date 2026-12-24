@@ -53,12 +53,12 @@ import {
   useBatchDeleteMedia,
   useCleanupUnusedMedia,
   useDeleteMedia,
+  useMediaUploader,
   useUpdateMediaMeta,
-  useUploadMedia,
   type MediaItem,
   type MediaListOptions,
 } from "@/hooks/use-media";
-import { formatDateTime } from "@/lib/format";
+import { formatBytes, formatDateTime } from "@/lib/format";
 
 const SORT_LABELS: Record<NonNullable<MediaListOptions["sort"]>, string> = {
   newest: "最新上传",
@@ -67,15 +67,8 @@ const SORT_LABELS: Record<NonNullable<MediaListOptions["sort"]>, string> = {
   size: "按文件大小",
 };
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
-}
-
 export function AdminMediaView() {
   const [page, setPage] = useState(1);
-  const [uploading, setUploading] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<NonNullable<MediaListOptions["sort"]>>("newest");
@@ -94,7 +87,7 @@ export function AdminMediaView() {
     sort,
     unused: unusedOnly,
   });
-  const uploadMedia = useUploadMedia();
+  const { uploading, uploadFiles } = useMediaUploader();
   const deleteMedia = useDeleteMedia();
   const batchDeleteMedia = useBatchDeleteMedia();
   const cleanupUnused = useCleanupUnusedMedia();
@@ -110,25 +103,8 @@ export function AdminMediaView() {
 
   async function handleUpload(files: FileList | null) {
     if (!files || files.length === 0) return;
-    setUploading(true);
-    let successCount = 0;
-    for (const file of Array.from(files)) {
-      try {
-        await uploadMedia.mutateAsync(file);
-        successCount += 1;
-      } catch (error) {
-        toast.add({
-          title: `上传失败：${file.name}`,
-          description: (error as Error).message,
-          type: "error",
-        });
-      }
-    }
-    setUploading(false);
-    if (successCount > 0) {
-      toast.add({ title: `已上传 ${successCount} 张图片`, type: "success" });
-      setPage(1);
-    }
+    const uploaded = await uploadFiles(Array.from(files));
+    if (uploaded.length > 0) setPage(1);
     if (inputRef.current) inputRef.current.value = "";
   }
 

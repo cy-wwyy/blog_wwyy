@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { AdminProfileView } from "@/components/admin/settings-appearance-profile-views";
+import { AdminProfileView } from "@/components/admin/profile-view";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getCurrentUser } from "@/lib/auth-server";
 

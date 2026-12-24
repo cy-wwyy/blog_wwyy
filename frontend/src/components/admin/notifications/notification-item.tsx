@@ -15,6 +15,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { NotificationItem } from "@/hooks/use-notifications";
+import { relativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const TYPE_META: Record<string, { label: string; icon: LucideIcon }> = {
@@ -33,36 +34,6 @@ const FULL_TIME_FORMATTER = new Intl.DateTimeFormat("zh-CN", {
   minute: "2-digit",
   hour12: false,
 });
-
-const DATE_FORMATTER = new Intl.DateTimeFormat("zh-CN", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-});
-
-export function formatNotificationTime(isoTime: string): string {
-  const date = new Date(isoTime);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
-  if (seconds < 60) {
-    return "刚刚";
-  }
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) {
-    return `${minutes} 分钟前`;
-  }
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    return `${hours} 小时前`;
-  }
-  const days = Math.floor(hours / 24);
-  if (days < 7) {
-    return `${days} 天前`;
-  }
-  return DATE_FORMATTER.format(date);
-}
 
 export function NotificationItemView({
   notification,
@@ -142,7 +113,7 @@ export function NotificationItemView({
             title={FULL_TIME_FORMATTER.format(new Date(notification.created_at))}
             className="shrink-0 pt-0.5 text-[11px] whitespace-nowrap text-muted-foreground"
           >
-            {formatNotificationTime(notification.created_at)}
+            {relativeTime(notification.created_at)}
           </time>
         </div>
         <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">

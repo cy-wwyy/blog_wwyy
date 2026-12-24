@@ -2,7 +2,6 @@ import type { ThemeDefinition } from "@/themes/types";
 
 import { HarmonyHome } from "./HarmonyHome";
 import {
-  HarmonyAbout,
   HarmonyAlbumDetail,
   HarmonyAlbums,
   HarmonyArchives,
@@ -38,7 +37,7 @@ export const harmonyTheme: ThemeDefinition = {
   CategoryPage: HarmonyCategoryPage,
   Tags: HarmonyTags,
   TagPage: HarmonyTagPage,
-  About: HarmonyAbout,
+  About: HarmonyPageView,
   PageView: HarmonyPageView,
   Memos: HarmonyMemos,
   Shelf: HarmonyShelf,

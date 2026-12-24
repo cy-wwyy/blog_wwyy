@@ -1,7 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
+import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api/client";
 import { ensureOk, extractErrorMessage } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
@@ -61,6 +63,52 @@ export function useUploadMedia() {
       queryClient.invalidateQueries({ queryKey: mediaKeys.all });
     },
   });
+}
+
+/**
+ * Sequential multi-file upload helper shared by the media library and the
+ * various media pickers. `uploadFiles` toasts per-file failures and a summary
+ * on success, returning the successfully uploaded items.
+ */
+export function useMediaUploader() {
+  const uploadMedia = useUploadMedia();
+  const [uploading, setUploading] = useState(false);
+
+  async function uploadFiles(files: File[]): Promise<MediaItem[]> {
+    if (files.length === 0) return [];
+    setUploading(true);
+    const uploaded: MediaItem[] = [];
+    for (const file of files) {
+      try {
+        uploaded.push(await uploadMedia.mutateAsync(file));
+      } catch (error) {
+        toast.add({
+          title: `上传失败：${file.name}`,
+          description: (error as Error).message,
+          type: "error",
+        });
+      }
+    }
+    setUploading(false);
+    if (uploaded.length > 0) {
+      toast.add({
+        title: `已上传 ${uploaded.length} 张图片`,
+        type: "success",
+      });
+    }
+    return uploaded;
+  }
+
+  async function uploadOne(file: File): Promise<MediaItem> {
+    setUploading(true);
+    try {
+      return await uploadMedia.mutateAsync(file);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return { uploading, uploadFiles, uploadOne };
 }
 
 function invalidateMediaRelated(queryClient: ReturnType<typeof useQueryClient>) {

@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 
+import { sortCategoriesPreorder } from "@/lib/categories";
 import { dateDay, dateParts, formatDate, formatDateTime } from "@/lib/format";
-import type { CategoryWithCount } from "@/lib/public-api";
 import { AlbumGallery } from "@/themes/shared/AlbumGallery";
 import { ArticleEnhancer } from "@/themes/shared/ArticleEnhancer";
 import {
@@ -15,7 +15,6 @@ import { Highlight } from "@/themes/shared/Highlight";
 import { Pagination } from "@/themes/shared/Pagination";
 import { PublicGuestbook } from "@/themes/shared/PublicGuestbook";
 import type {
-  AboutPageProps,
   AlbumDetailPageProps,
   AlbumsPageProps,
   ArchivesPageProps,
@@ -104,39 +103,8 @@ export function FlavorArchives({ data }: ArchivesPageProps) {
   );
 }
 
-function sortCategories(data: CategoryWithCount[]): CategoryWithCount[] {
-  const map = new Map<string, CategoryWithCount & { children: string[] }>();
-  for (const item of data) {
-    map.set(item.id, { ...item, children: [] });
-  }
-  const roots: string[] = [];
-  for (const item of data) {
-    if (item.parent_id && map.has(item.parent_id)) {
-      map.get(item.parent_id)?.children.push(item.id);
-    } else {
-      roots.push(item.id);
-    }
-  }
-  const sortFn = (a: string, b: string) => {
-    const left = map.get(a);
-    const right = map.get(b);
-    if (!left || !right) return 0;
-    return left.sort_order - right.sort_order || left.name.localeCompare(right.name);
-  };
-  roots.sort(sortFn);
-  const ordered: CategoryWithCount[] = [];
-  const visit = (id: string) => {
-    const node = map.get(id);
-    if (!node) return;
-    ordered.push(node);
-    node.children.sort(sortFn).forEach(visit);
-  };
-  roots.forEach(visit);
-  return ordered;
-}
-
 export function FlavorCategories({ data }: CategoriesPageProps) {
-  const ordered = sortCategories(data);
+  const ordered = sortCategoriesPreorder(data);
   return (
     <div className="page-container">
       <div className="page-header">
@@ -270,21 +238,6 @@ export function FlavorTagPage({ data }: TagPageProps) {
           page <= 1 ? `/tag/${tag.slug}` : `/tag/${tag.slug}?page=${page}`
         }
       />
-    </div>
-  );
-}
-
-export function FlavorAbout({ page }: AboutPageProps) {
-  return (
-    <div className="page-container">
-      <div className="page-header">
-        <h1 className="page-title">{page.title}</h1>
-      </div>
-      <div
-        className="article-content"
-        dangerouslySetInnerHTML={{ __html: page.content_html }}
-      />
-      <ArticleEnhancer />
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminPager } from "@/components/admin/media-picker-dialog";
 import { AdminPageActions } from "@/components/admin/page-actions";
 import { RevisionHistoryDialog } from "@/components/admin/revision-history-dialog";
+import { SeoFields } from "@/components/admin/seo-fields";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -316,46 +317,21 @@ export function AdminPagesView() {
                 />
                 <FieldDescription>修改 slug 会使旧链接失效。</FieldDescription>
               </Field>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field>
-                  <FieldLabel htmlFor="page-seo-title">SEO 标题</FieldLabel>
-                  <Input
-                    id="page-seo-title"
-                    value={seoTitle}
-                    onChange={(event) => setSeoTitle(event.target.value)}
-                    maxLength={200}
-                    placeholder="留空使用页面标题"
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="page-canonical">规范链接（canonical）</FieldLabel>
-                  <Input
-                    id="page-canonical"
-                    value={canonicalUrl}
-                    onChange={(event) => setCanonicalUrl(event.target.value)}
-                    maxLength={500}
-                    placeholder="留空使用页面地址"
-                  />
-                </Field>
-              </div>
-              <Field>
-                <FieldLabel htmlFor="page-seo-description">SEO 描述</FieldLabel>
-                <Textarea
-                  id="page-seo-description"
-                  value={seoDescription}
-                  onChange={(event) => setSeoDescription(event.target.value)}
-                  rows={2}
-                  placeholder="用于搜索引擎与社交分享的描述"
-                />
-              </Field>
-              <Field orientation="horizontal" className="items-center">
-                <Switch
-                  id="page-noindex"
-                  checked={noindex}
-                  onCheckedChange={(checked) => setNoindex(Boolean(checked))}
-                />
-                <FieldLabel htmlFor="page-noindex">禁止搜索引擎索引（noindex）</FieldLabel>
-              </Field>
+              <SeoFields
+                idPrefix="page"
+                layout="two-column"
+                values={{ seoTitle, seoDescription, canonicalUrl, noindex }}
+                onChange={(patch) => {
+                  if (patch.seoTitle !== undefined) setSeoTitle(patch.seoTitle);
+                  if (patch.seoDescription !== undefined)
+                    setSeoDescription(patch.seoDescription);
+                  if (patch.canonicalUrl !== undefined) setCanonicalUrl(patch.canonicalUrl);
+                  if (patch.noindex !== undefined) setNoindex(patch.noindex);
+                }}
+                titlePlaceholder="留空使用页面标题"
+                descriptionPlaceholder="用于搜索引擎与社交分享的描述"
+                canonicalPlaceholder="留空使用页面地址"
+              />
             </FieldGroup>
             <DialogFooter className="mt-4">
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>

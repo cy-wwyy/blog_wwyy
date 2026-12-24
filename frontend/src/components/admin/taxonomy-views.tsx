@@ -56,39 +56,8 @@ import {
   type CategoryAdmin,
   type TagAdmin,
 } from "@/hooks/use-taxonomy";
+import { flattenCategoryTree } from "@/lib/categories";
 import { formatDate } from "@/lib/format";
-
-interface FlatCategory {
-  category: CategoryAdmin;
-  depth: number;
-}
-
-function flattenCategories(categories: CategoryAdmin[]): FlatCategory[] {
-  const sorted = [...categories].sort(
-    (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)
-  );
-  const map = new Map(sorted.map((item) => [item.id, item]));
-  const children = new Map<string, CategoryAdmin[]>();
-  const roots: CategoryAdmin[] = [];
-  for (const item of sorted) {
-    if (item.parent_id && map.has(item.parent_id)) {
-      const list = children.get(item.parent_id) ?? [];
-      list.push(item);
-      children.set(item.parent_id, list);
-    } else {
-      roots.push(item);
-    }
-  }
-  const result: FlatCategory[] = [];
-  const visit = (item: CategoryAdmin, depth: number) => {
-    result.push({ category: item, depth });
-    for (const child of children.get(item.id) ?? []) {
-      visit(child, depth + 1);
-    }
-  };
-  for (const root of roots) visit(root, 0);
-  return result;
-}
 
 export function AdminCategoriesView() {
   const categoriesQuery = useAdminCategories();
@@ -106,7 +75,10 @@ export function AdminCategoriesView() {
   const [sortOrder, setSortOrder] = useState("0");
   const [deleting, setDeleting] = useState<CategoryAdmin | null>(null);
 
-  const flat = useMemo(() => flattenCategories(categories), [categories]);
+  const flat = useMemo(
+    () => flattenCategoryTree(categories, { sort: true }),
+    [categories]
+  );
 
   const parentOptions = useMemo(() => {
     if (!editing) return categories;

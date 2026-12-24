@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 
+import { sortCategoriesPreorder } from "@/lib/categories";
 import { dateDay, dateParts, formatDate, formatDateTime } from "@/lib/format";
-import type { CategoryWithCount, ShelfItemPublic } from "@/lib/public-api";
+import { shelfStatusLabel } from "@/lib/labels";
+import type { ShelfItemPublic } from "@/lib/public-api";
 import { AlbumGallery } from "@/themes/shared/AlbumGallery";
 import { ArticleEnhancer } from "@/themes/shared/ArticleEnhancer";
 import {
@@ -15,7 +17,6 @@ import { Highlight } from "@/themes/shared/Highlight";
 import { Pagination } from "@/themes/shared/Pagination";
 import { PublicGuestbook } from "@/themes/shared/PublicGuestbook";
 import type {
-  AboutPageProps,
   AlbumDetailPageProps,
   AlbumsPageProps,
   ArchivesPageProps,
@@ -118,37 +119,8 @@ export function HarmonyArchives({ site, data }: ArchivesPageProps) {
   );
 }
 
-function sortCategories(data: CategoryWithCount[]): CategoryWithCount[] {
-  const map = new Map<string, CategoryWithCount & { children: string[] }>();
-  for (const item of data) map.set(item.id, { ...item, children: [] });
-  const roots: string[] = [];
-  for (const item of data) {
-    if (item.parent_id && map.has(item.parent_id)) {
-      map.get(item.parent_id)?.children.push(item.id);
-    } else {
-      roots.push(item.id);
-    }
-  }
-  const cmp = (a: string, b: string) => {
-    const left = map.get(a);
-    const right = map.get(b);
-    if (!left || !right) return 0;
-    return left.sort_order - right.sort_order || left.name.localeCompare(right.name);
-  };
-  roots.sort(cmp);
-  const ordered: CategoryWithCount[] = [];
-  const visit = (id: string) => {
-    const node = map.get(id);
-    if (!node) return;
-    ordered.push(node);
-    node.children.sort(cmp).forEach(visit);
-  };
-  roots.forEach(visit);
-  return ordered;
-}
-
 export function HarmonyCategories({ data }: CategoriesPageProps) {
-  const ordered = sortCategories(data);
+  const ordered = sortCategoriesPreorder(data);
   return (
     <div>
       <PageHeader title="分类" desc={`${data.length} 个分类，每类附最近三篇。`} />
@@ -264,26 +236,6 @@ export function HarmonyTagPage({ site, data }: TagPageProps) {
   );
 }
 
-export function HarmonyAbout({ site, page }: AboutPageProps) {
-  return (
-    <div className="hm-layout">
-      <div className="hm-main">
-        <div className="hm-panel">
-          <h1 className="hm-page-title" style={{ marginBottom: 18 }}>
-            {page.title}
-          </h1>
-          <div
-            className="article-content"
-            dangerouslySetInnerHTML={{ __html: page.content_html }}
-          />
-          <ArticleEnhancer />
-        </div>
-      </div>
-      <HarmonySidebar site={site} showProfile />
-    </div>
-  );
-}
-
 export function HarmonyPageView({ site, page }: PageViewProps) {
   return (
     <div className="hm-layout">
@@ -346,18 +298,6 @@ export function HarmonyMemos({ site, data }: MemosPageProps) {
       <HarmonySidebar site={site} showProfile />
     </div>
   );
-}
-
-function shelfStatusLabel(item: ShelfItemPublic): string {
-  if (item.status === "done") {
-    if (item.kind === "book") return "读过";
-    if (item.kind === "movie") return "看过";
-    return "追完";
-  }
-  if (item.status === "doing") {
-    return item.kind === "book" ? "在读" : "在看";
-  }
-  return item.kind === "book" ? "想读" : "想看";
 }
 
 export function HarmonyShelf({ data }: ShelfPageProps) {

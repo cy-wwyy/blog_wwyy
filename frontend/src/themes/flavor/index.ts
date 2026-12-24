@@ -3,7 +3,6 @@ import type { ThemeDefinition } from "@/themes/types";
 import { FlavorHome } from "./FlavorHome";
 import { FlavorPostDetail } from "./FlavorPostDetail";
 import {
-  FlavorAbout,
   FlavorAlbumDetail,
   FlavorAlbums,
   FlavorArchives,
@@ -38,7 +37,7 @@ export const flavorTheme: ThemeDefinition = {
   CategoryPage: FlavorCategoryPage,
   Tags: FlavorTags,
   TagPage: FlavorTagPage,
-  About: FlavorAbout,
+  About: FlavorPageView,
   PageView: FlavorPageView,
   Memos: FlavorMemos,
   Shelf: FlavorShelf,
