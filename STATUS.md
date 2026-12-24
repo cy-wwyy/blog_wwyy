@@ -1,6 +1,14 @@
 # 项目状态与交接说明
 
-> 更新时间：2026-12-23（新增 AI 配置入口页；12-22 完成后台精简与备份恢复入口、默认主题改 HarmonyHues 浅色、隐藏语言切换、完成功能补齐批次 22 项、移除友链板块；此前新增相册缩略图与相册照片动态加载；2026-12-20 第二轮功能打磨、相册板块、移除系列、足迹板块与官方地图替换均已完成并提交推送）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+> 更新时间：2026-12-24（最新提交 `e3399dd` 已推送并同步线上；Copilot 限流/缓存/loading/手动触发已部署；本地开发环境已停止）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+
+## 当前环境与交接状态（2026-12-24）
+
+- Git：工作区干净，`master` 与 `origin/master` 同步，最新提交 `e3399dd`（代码提交 `86ad046` 已部署）；生产 `/opt/blog_wwyy` 当前 HEAD `e3399dd`。
+- 线上：`https://weiyun.xin` 四容器（db/backend/frontend/proxy）健康运行；部署前生产 DB 备份在服务器 `/root/blog-db-backup-20261222-174548.sql.gz`；最新冒烟 `/api/v1/health` ok、首页 200、`/admin/ai` 307、后端无报错；线上 AI 供应商/模型配置截至部署时为空，需要在线上后台「AI 配置」填写后才能使用 Copilot/测试连接。
+- 本地开发环境：**已全部停止**（本地后端 `fastapi dev`、前端 `npm run dev`、Docker `blog_wwyy-db-1` 均已停；3000/8000/5432 无监听；未触碰其他无关进程）。恢复开发时按 CLAUDE.md：启动本地 db 容器（`sg docker -c "docker compose up -d db"`）→ `cd backend && uv run fastapi dev`（8000）→ `cd frontend && npm run dev`（3000），访问 `http://localhost:3000`；需要迁移时 `uv run alembic upgrade head`（开发库当前已在 `b1c2d3e4f5a6` head）。
+- 验证基线：后端 `ruff` / `ty` / `pytest`（90 passed）；前端 `tsc --noEmit` / `lint` / `npm run build` 通过。
+- Copilot 最新行为：650ms 防抖、Tab 接受后自动触发下一段、Esc 忽略、`Alt+\` 手动触发、请求中右下角 loading；后端限流默认 30 次/分钟、上游失败冷却 5 秒、同上下文缓存 2 分钟（前后端均有缓存）；ghost text 在 MDXEditor 富文本与 CodeMirror 源码/差异模式均可用。
 
 ## AI 配置入口（2026-12-23）
 
@@ -49,8 +57,8 @@
 
 - 内容与互动：pg_trgm 全文搜索相关度/分页/摘要片段；文章回收站（软删除/恢复/彻底删除/清空）；定时发布立即发布与取消；页面/闪念预览 token 与发布开关；图片 WebP/AVIF 多尺寸变体、alt/caption、批量删除、孤立媒体清理、图片说明与图集布局；Mermaid/KaTeX/视频与外链嵌入；评论分页、Markdown、表情、关键词/链接/频率限制、评论者删除、回复邮件通知；RSS 全文/分类/标签、Atom、JSON Feed；邮件双确认订阅、退订、后台列表与新文章通知；动态 OG 图；稍后读、字号、分享二维码与更多渠道；备份导入/恢复与定时快照及后台管理；媒体后台批量操作与草稿箱；版本历史扩展到页面/闪念/相册/书影；单篇/页面 SEO 覆盖、301 重定向管理、sitemap 提交；单篇趋势/来源 Referer/周期热门统计；登录失败限流、会话设备管理、操作审计日志。
 - 站点与工程：自定义 CSS/head/导航链接/主题 token 覆盖；Markdown zip 导入（已于同日按用户要求整体移除，改为独立备份恢复入口）；安全响应头（Next/后端，含 HSTS 按 https 判断）、GitHub Actions CI（`.github/workflows/ci.yml`）、可选 `SENTRY_DSN` 错误上报、请求 ID 与结构化请求日志、前端错误边界上报（`/api/v1/public/client-errors`）；旧媒体地址重定向（OSS 模式 301 到 OSS URL，legacy `.jpg/.png/.gif` → `.webp`，本地模式旧地址缺文件时 301 到 `.webp`）；最小可用 i18n 框架（`src/lib/i18n`，`zh`/`en` 字典、cookie `blog_locale`、`LocaleProvider`/`useTranslations`，已接入两套主题导航/页脚/搜索/分享/字号/主题切换；内容本身仍保持原文语言；按用户要求当前隐藏语言切换入口并固定默认中文，框架保留待后续启用）。
-- 新增后端依赖：`pyyaml`、`sentry-sdk`；前端新增 `mermaid`、`katex`、`qrcode`（此前各项已加）。新增迁移已全部 `uv run alembic upgrade head` 到开发库；`frontend/src/lib/api/schema.d.ts` 已重新生成。
-- 验证：`cd backend && uv run ruff check app scripts tests`、`uv run ty check app`、`uv run pytest`（83 passed）；`cd frontend && npx tsc --noEmit`、`npm run lint` 均通过；22 项浏览器/HTTP 验证全部通过。开发环境前端/后端 dev server 仍在运行（端口 3000/8000，仅 db 容器运行）。
+- 新增后端依赖：`sentry-sdk`、`httpx`（`pyyaml` 已随内容导入功能移除）；前端新增 `mermaid`、`katex`、`qrcode`（此前各项已加）。新增迁移已全部 `uv run alembic upgrade head` 到开发库；`frontend/src/lib/api/schema.d.ts` 已重新生成。
+- 验证：`cd backend && uv run ruff check app scripts tests`、`uv run ty check app`、`uv run pytest`（83 passed）；`cd frontend && npx tsc --noEmit`、`npm run lint` 均通过；22 项浏览器/HTTP 验证全部通过（当时使用本地 dev server；当前本地环境已停止，见顶部状态）。
 
 ## 友链功能移除（2026-12-22）
 
