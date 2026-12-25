@@ -1,14 +1,25 @@
 # 项目状态与交接说明
 
-> 更新时间：2026-12-24（最新提交 `e3399dd` 已推送并同步线上；Copilot 限流/缓存/loading/手动触发已部署；本地开发环境已停止）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
+> 更新时间：2026-12-25（最新提交 `abb5b11` 已推送并同步线上；前端组件化/函数化抽离重构已部署，仅重建 frontend；本地开发环境已停止）。新会话请先读 `CLAUDE.md`（长期约定），再读本文件（当前进度、流程与注意事项）。
 
-## 当前环境与交接状态（2026-12-24）
+## 当前环境与交接状态（2026-12-25）
 
-- Git：工作区干净，`master` 与 `origin/master` 同步，最新提交 `e3399dd`（代码提交 `86ad046` 已部署）；生产 `/opt/blog_wwyy` 当前 HEAD `e3399dd`。
-- 线上：`https://weiyun.xin` 四容器（db/backend/frontend/proxy）健康运行；部署前生产 DB 备份在服务器 `/root/blog-db-backup-20261222-174548.sql.gz`；最新冒烟 `/api/v1/health` ok、首页 200、`/admin/ai` 307、后端无报错；线上 AI 供应商/模型配置截至部署时为空，需要在线上后台「AI 配置」填写后才能使用 Copilot/测试连接。
+- Git：工作区干净，`master` 与 `origin/master` 同步，最新提交 `abb5b11`（前端组件化抽离重构，已部署）；生产 `/opt/blog_wwyy` 当前 HEAD `abb5b11`。
+- 线上：`https://weiyun.xin` 四容器（db/backend/frontend/proxy）健康运行；部署前生产 DB 备份在服务器 `/root/blog-db-backup-20261222-174548.sql.gz`；最新部署仅重建 `frontend`（无后端/迁移改动），冒烟 `/api/v1/health` ok、首页/登录页等 200、`/admin*` 307、前后端日志无报错；线上 AI 供应商/模型配置仍为空，需要在线上后台「AI 配置」填写后才能使用 Copilot/测试连接。
 - 本地开发环境：**已全部停止**（本地后端 `fastapi dev`、前端 `npm run dev`、Docker `blog_wwyy-db-1` 均已停；3000/8000/5432 无监听；未触碰其他无关进程）。恢复开发时按 CLAUDE.md：启动本地 db 容器（`sg docker -c "docker compose up -d db"`）→ `cd backend && uv run fastapi dev`（8000）→ `cd frontend && npm run dev`（3000），访问 `http://localhost:3000`；需要迁移时 `uv run alembic upgrade head`（开发库当前已在 `b1c2d3e4f5a6` head）。
-- 验证基线：后端 `ruff` / `ty` / `pytest`（90 passed）；前端 `tsc --noEmit` / `lint` / `npm run build` 通过。
+- 验证基线：后端 `ruff` / `ty` / `pytest`（90 passed）；前端 `tsc --noEmit` / `lint` / `npm run build` 通过；Playwright E2E 11 passed（`PLAYWRIGHT_BASE_URL=http://localhost:3000`）。
 - Copilot 最新行为：650ms 防抖、Tab 接受后自动触发下一段、Esc 忽略、`Alt+\` 手动触发、请求中右下角 loading；后端限流默认 30 次/分钟、上游失败冷却 5 秒、同上下文缓存 2 分钟（前后端均有缓存）；ghost text 在 MDXEditor 富文本与 CodeMirror 源码/差异模式均可用。
+
+## 前端组件化 / 函数化抽离重构（2026-12-25，已提交并部署）
+
+- 提交 `abb5b11 Extract shared frontend components and split large admin views` 已推送 `origin/master`；生产 `/opt/blog_wwyy` 已同步，仅重建 `frontend` 镜像并 `docker compose -f compose.yml -f compose.prod.yml up -d --wait frontend`（backend/db/proxy 未重启，无新迁移）。
+- 线上冒烟：`/api/v1/health` 返回 ok；`/`、`/login`、`/post`、`/guestbook`、`/albums`、`/footprints` 200；`/admin`、`/admin/ai`、`/admin/settings`、`/admin/posts` 307 到 `/login`；frontend 启动日志正常、backend 近 5 分钟无 error/exception。
+- 一、公共工具收拢：新增 `lib/categories.ts`（分类树/扁平化/预排序，替换编辑器、分类管理、两套主题分类页与 HarmonyNav 的 5 份实现）、`lib/avatar.ts`（3 份 `avatarColor`）、`formatBytes` 并入 `lib/format.ts`、`shelfStatusLabel` 并入 `lib/labels.ts`；通知项相对时间改用 `relativeTime`；Flavor/Harmony 的 `About` 与 `PageView` 重复组件合并。
+- 二、媒体选择器统一：`media-picker-dialog.tsx` 导出单选 `MediaPickerDialog` 与新增多选 `MediaMultiPickerDialog`（支持 `existingIds`、未引用筛选、全选、确认计数、`AdminPager`）；删除相册/足迹内重复的 `AlbumPhotoPickerDialog`/`PointPhotoPickerDialog`；新增 `useMediaUploader`（媒体库、单/多选选择器共用上传与 toast）。
+- 三、大视图拆分：`settings-appearance-profile-views.tsx` 拆为 `settings-view.tsx`（站点/社交/通知三段 + `useSettingSaver`）/`appearance-view.tsx`/`profile-view.tsx`；AI 配置拆为 `ai-settings-model.ts`（纯逻辑/级联删除/模型合并）、`ai-models-tab.tsx`、`ai-features-tab.tsx`、`ai-rag-tab.tsx`、`ai-provider-dialog.tsx`、`ai-model-dialog.tsx`、`ai-kb-dialog.tsx`、`ai-app-dialog.tsx`；文章编辑器拆出 `post-editor-utils.ts`（统一快照/payload 构建/本地草稿存取）、`post-settings-sheet.tsx`、`post-revision-sheet.tsx`，并新增共享 `SeoFields`（页面弹窗复用）；足迹拆出 `journey-form-dialog.tsx`、`point-form-dialog.tsx`、`footprint-widgets.tsx`、`journey-detail-view.tsx`；相册拆出 `album-form-dialog.tsx`、`album-photo-card.tsx`、`album-detail-view.tsx`；Markdown 编辑器拆出 `markdown-editor-config.ts`、`editor-toolbar.tsx`、`copilot-ghost.tsx`、`use-rich-copilot.ts`、`lib/copilot-rich.ts`；新增 `CoverImagePicker`（相册/行程/书影复用）、`AdminQueryState`/`AdminEmptyState`、`runAdminAction`、`useDebouncedValue`、`useItemSelection`。
+- 四、评论/留言板：前台新增 `lib/comment-storage.ts`、`themes/shared/comment-form.tsx`、`comment-thread.tsx`，`PublicComments`/`PublicGuestbook` 复用同一表单与节点组件；后台新增 `moderation-components.tsx`（状态筛选/批量操作条/审核卡片/回复弹窗），`comments-view.tsx`/`guestbook-view.tsx` 改用共享组件与 hooks。
+- 验证：`npx tsc --noEmit`、`npm run lint`、`npm run build` 通过；后端 `uv run pytest -q` 90 passed；Playwright E2E 11 passed（首次失败仅为 Next dev 冷编译 `/admin/posts` 超 5s 断言，热编译后全过）；临时浏览器冒烟 6/6（设置/外观/资料、AI 配置 tabs 与弹窗、编辑器设置 Sheet + 封面选择器、相册/足迹弹窗、评论/留言板后台、媒体库、公开页与评论/留言表单）及流程验证 2/2（AI 供应商发现模型→选择→保存→刷新持久化→还原原始配置；新建草稿→跳转编辑页→彻底删除清理），临时脚本已删除。
+- 备注：2026-12-25 本地网络无法直连 GitHub（TCP 22 不可达），提交通过生产服务器推送 `origin/master`；本地 dockerd 默认 `journald` 日志驱动不可用，测试时用临时 compose override 以 `json-file` 重建了本地 `db` 容器（数据卷 `blog_wwyy_pgdata` 保留）。
 
 ## AI 配置入口（2026-12-23）
 
